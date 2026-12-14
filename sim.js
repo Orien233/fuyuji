@@ -466,7 +466,8 @@ function aim51(t){
   if(!m.zone[i]||m.z[i]<3||m.z[i]==10||d<52||ocean&&d>min(260+R(t,17)**2*6+F51(t,2)*85,reach*3.4))continue;
   let near=nearest(q,s.towns,()=>true),gap=dist(q,near);
   if(gap<52)continue;
-  let score=min(4,gap/150)*.82+rand()*.45+min(1,m.rain[i]/155)+m.grove[i]/310+(m.ore[i]>3?.35:0)-abs(q.y/H-.5)*1.1+(ocean&&!settled.has(m.zone[i])?1.6:0)-d/reach*.26;
+  let suitability=climateAt(m,i,s.seed,tday())
+  let score=clamp(1-abs(suitability.temp-18)/32)*.45-suitability.shadow+.2*suitability.wet+min(4,gap/150)*.82+rand()*.45+min(1,m.rain[i]/155)+m.grove[i]/310+(m.ore[i]>3?.35:0)-abs(q.y/H-.5)*1.1+(ocean&&!settled.has(m.zone[i])?1.6:0)-d/reach*.26;
   if(score>best){spot=q;best=score;water=!!ocean}
  }
  return {sea:water,target:spot}
@@ -831,7 +832,9 @@ function founding(t,from){
  init51(t);
  if(from){t.mother=from.id;t.nx=from.nx.map(l=>l?max(0,l-(is51(from,5)?0:F51(from,13)>=4?1:2)):0);t.lastVoyage=round(dist(from,t))}
  t.favor=pick([0,1,2,3,4,5]);t.faith*=t.irreverent?.36:1;t.riteBase=t.faith;
- t.specialty=pick(words(t.water>27?'港口 渔业 商埠':t.stone>90?'矿业 工业 山地旅游':'农业 手工业 商贸'));
+ t.hawk??=randCell(cell(t),s.seed+91)
+ t.greed??=randCell(cell(t),s.seed+94)
+ t.specialty=t.water>27?'渔猎':t.stone>90?'采石':'采集'
  record(t,'建制',n.name+'　'+t.name,linked?'移民延续原有行政体系':'居民共同建立自治聚落')
 }
 function academy(t,crew){
@@ -882,11 +885,23 @@ function society(t,pop){
 
  if(day%6==0){
  let c=t.eco,prey=u[1],pred=u[2];
- u[0]=clamp(u[0]+(1+R(t,3)*.06)*c-t.poll*.006-.002*prey,0,100);
+ u[0]=clamp(u[0]+(1+R(t,3)*.06)*c*(.6+t.aquifer)-t.drought-t.poll*.006-.002*prey,0,100);
  u[1]=prey<=0?0:clamp(prey+prey*(.04*u[0]/65-.003*pred-.00032*prey)-t.pop*.004,0,200);
  u[2]=pred<=.08?0:clamp(pred+pred*(.001*prey-.057),0,35);
  u[3]=u[3]<=0?0:clamp(u[3]+c*1.8+sin(day/6)-.5-t.poll*.006,0,110);
- if(!u[1]&&rand()<.04&&t.contacts.length)u[1]=6;
+  // Recolonisation requires a neighbouring habitat, with land and water routes kept separate.
+  if(day%12===0){
+   let land=m.zone[cell(t)]
+   for(let j of [1,2,3]){
+    if(u[j]>(j===2?3:16))continue
+    const donor=nearest(t,s.towns,o=>o!==t&&o.pop&&o.species[j]>(j===2?10:40)&&
+     (j===3?o.water>10&&t.water>10:m.zone[cell(o)]===land),j===3?320:220)
+    if(!donor||t.eco<.45||j===2&&u[1]<32)continue
+    const n=j===2?2:6
+    if(!u[j])record(t,'迁徙',t.name+' · '+['','兽群迁入','捕食者回归','鱼群洄游'][j],donor.name+' 附近的种群在这里重新定居')
+    donor.species[j]-=n;u[j]+=n
+   }
+  }
  if(t.lv[0]>2&&u[1]>20)gain(t,'牛奶',1+floor(R(t,1)/4));
  if(t.lv[0]>1&&food(t)<t.pop*2)gain(t,'麦谷',round((1+R(t,0)*.18)*t.yield*(1+R(t,13)*.08)*t.pop*.78));
  if(t.lv[9]>=6||t.urban){
@@ -894,7 +909,7 @@ function society(t,pop){
  let a=nearCells(t,32).find(i=>natural(m,i,s.seed)==k&&resource(i));if(a)gain(t,k,take(a,5))}
  }
  t.poll=max(0,t.poll-(R(t,7)+R(t,40))*.22);
- t.profession=t.edu>.72&&school>1?'大学城':t.grid&&R(t,29)>9?'金融中心':t.poll>49?'老工业区':t.lostMine?'转型矿城':t.lv[9]>=9?'工业城':t.specialty;
+ t.specialty=e<1?(t.water>27?'渔猎':t.stone>90?'采石':'采集'):t.water>27?(t.links&&t.lv[4]>=4?'商埠':'渔业'):t.stone>90?(e>=4?'工业':'矿业'):t.links&&e>=2?'商贸':'农业';t.profession=t.edu>.72&&school>1?'大学城':t.grid&&R(t,29)>9?'金融中心':e>=4&&t.poll>49?'老工业区':t.lostMine?'转型矿城':t.lv[9]>=9?'工业城':t.specialty;
  let rural=t.pop<18;
  for(let p of pop){
  let access=p.money<2?t.poorEdu:t.edu;
@@ -1051,9 +1066,12 @@ function service(t,p){
  if(age(p)<28)return t.lv[7]>=2?'学生':'孩童';
  if(age(p)>188&&R(t,30)>8)return '退休居民';
  if(p.id%4==1&&t.fate>=0)return words('义体医生 应急调度员 机体调解员 生态设计师 轨道工程师 记忆保管员 浮岛技师 星语译员 工坊联络员 手工匠人 议会翻译')[t.fate];
- if(p.id%11==0&&t.lv[11]>=4)return '巡警';
+ if(p.id%11==0&&t.lv[11]>=4&&era(t)>=3)return '巡警';
  if(p.id%13==0&&t.airport)return '飞行员';
- if(p.id%7==0&&R(t,25)>6)return '记者';
+ if(p.id%7==0&&R(t,25)>6&&era(t)>=4)return '记者';
+ if(p.role===3&&!t.grid)return t.lv[3]>=4?'动力工匠':t.lv[3]?'窑工':'取火者'
+ if(p.role===10&&!t.digital)return '信使'
+ if(p.role===8&&t.urban&&R(t,29)<4)return '商人'
  return (t.urban?words('农艺师 建筑师 勘探员 电气工程师 交通调度 水务工程师 医师 教师 银行职员 技师 软件工程师 公务员'):t.lv[0]>=1?roles:words('采集者 搭棚者 采石者 取火者 探索者 渔民 照料者 传习者 交换者 编织者 信使 协调者'))[p.role]
 }
 const total5=()=>active.length+sum(s.towns,t=>t.extra||0);
@@ -1345,10 +1363,25 @@ function runTown(t){
  if(t.empty){t.empty=0;record(t,'复兴',t.name+' 恢复定居','迁来的家庭重新利用旧城')}
  t.urban=!!(t.digital||t.lv[9]>=7||t.lv[0]>=8||t.urban&&t.lv[9]>=4);let memo=s.heat?null:calendarMemo?.[tday()]?.[cell(t)],c=memo?.[0]||climateAt(m,cell(t),s.seed,tday()),crew=pop.filter(p=>age(p)>=28&&!(p.strike>s.t));
  Object.assign(t,c);
- t.herd=sin(tday()*.14+t.y/43);
- t.sea=sin(tday()/213+s.seed)*.7+sin(tday()/91)*.25;
+  // Local water balance. Snow stores winter rain until the spring thaw.
+  const thaw=c.temp>0?min(t.snowpack||0,c.temp*.009):0
+  t.snowpack=clamp((t.snowpack||0)+(c.temp<1?c.wet*.065:0)-thaw,0,2)
+  t.aquifer=clamp((t.aquifer??.5)*.90+(c.temp>0?c.wet*.105:0)+thaw+.014*(t.water>15)-max(0,c.temp-22)*.0015,0,1.4)
+  const drainage=R(t,20)*.009+(inherited(t,15)?.12:0)
+  t.flood=clamp(t.aquifer-.86-drainage)
+  t.drought=clamp(.27-t.aquifer-(inherited(t,8)?.05:0))
+  if(tday()%12===0){
+   let crisis=t.flood>.12?'漫滩':t.drought>.13?'枯水':''
+   if(crisis!==t.waterCrisis&&crisis&&tday()-(t.lastDry??-120)>=120){
+    record(t,'水文',t.name+' · '+crisis,crisis==='漫滩'?'河岸农田积水，堤岸工役与排水建设可减少损失':'作物缺水，井渠公约与义仓帮助居民渡过旱季')
+    t.lastDry=tday()
+   }
+   t.waterCrisis=crisis
+  }
+  t.herd=sin(tday()*.14+t.y/43);
+ t.sea=sin(tday()/213+s.seed)*.7+sin(tday()/91)*.25+s.heat*.095-c.glacial*.06;
  if(t.sea>.66&&m.e[cell(t)]<4)t.eco=max(.2,t.eco-.005);t.eco=clamp(t.eco+.002+c.wet*.002-t.poll*.00007,.16,1.2);
- t.yield=clamp((1+F51(t,10)*.033+(is51(t,3)?.25:0))*(memo?.[1]??(1-abs(20-c.temp)*.023)*(.5+c.wet))*t.eco*(1+t.arts[0]*.03+bonus(t,0))*(1+.12*t.herd),.18,1.6);
+ t.yield=clamp((1+F51(t,10)*.033+(is51(t,3)?.25:0))*(memo?.[1]??(1-abs(20-c.temp)*.023)*(.5+c.wet))*t.eco*(1+t.arts[0]*.03+bonus(t,0))*(1+.12*t.herd)*(1-t.flood*.68-t.drought*1.15)*(.93+.07*min(1,t.species[0]/50)),.18,1.6);
  if(tday()%3==0||!t.beds){
   produce(t,crew);
   for(let b of all)if(done(b)){
@@ -1449,9 +1482,9 @@ let reported=-1,knownCount=-1,routeN=0,lastPhase=-1,viewMode=0,watch=null,replic
   let people=page=='family'?s.people.map(({id,name,gen,parents,dead})=>({id,name,gen,parents,dead})):population?active.map(p=>({id:p.id,name:p.name,inside:inside(p),profession:p.profession,gen:p.gen,town:p.town,role:p.role,job:p.job?.title?{title:p.job.title}:null,strike:p.strike,work:p.work,home:p.home,religion:p.religion})): [];
   let towns=s.towns.map(t=>page=='town'&&t.id==id?t:{name:t.name,id:t.id,x:t.x,y:t.y,fate:t.fate,pilot:t.pilot,since:t.since,rupture:t.rupture,nx:t.nx,chron:t.chron,ambition:drive51(t),ideals:t.ideals,mother:t.mother,lastVoyage:t.lastVoyage,pop:t.census,country:t.country,aliases:t.aliases,type:t.type,rule:t.rule,faith:t.faith,religion:t.religion,stock:page=='supply'?t.stock:null});
   let buildings=page=='building'?[s.buildings[id]]:page=='town'?s.buildings.filter(b=>b.town==id).map(({id,state,type,town})=>({id,state,type,town})):['knowledge','supply'].includes(page)?s.buildings.map(({id,state,type,town})=>({id,state,type,town})):[];
-  return {epochs:page=='futures'?s.archive.filter(e=>e.tag=='世界格局'):[],verdict:s.verdict,potential:budget51(),people,towns,buildings,states:s.states,heat:s.heat,fallen:s.fallen,ledger:s.ledger,count:total5(),stats:s.stats,names:s.people.map(p=>p.name),gen:s.people.reduce((x,p)=>max(x,p.gen),1),log:s.log,issues:s.issues,cargo:page=='town'?s.cargo:[],archive:page=='history'?s.archive.slice(-60):['futures','plab','local51','recent','issues','town','building','knowledge','residents','cities','family','wonder','domain','supply'].includes(page)?[]:s.archive,goods:s.goods,tech:s.tech,wonders:s.wonders,religions:s.religions,routes:['cities','country'].includes(page)?s.routes.map(({road,...r})=>r):[]}
+  return {origins:s.terrainVersion>=52,epochs:page=='futures'?s.archive.filter(e=>e.tag=='世界格局'):[],verdict:s.verdict,potential:budget51(),people,towns,buildings,states:s.states,heat:s.heat,fallen:s.fallen,ledger:s.ledger,count:total5(),stats:s.stats,names:s.people.map(p=>p.name),gen:s.people.reduce((x,p)=>max(x,p.gen),1),log:s.log,issues:s.issues,cargo:page=='town'?s.cargo:[],archive:page=='history'?s.archive.slice(-60):['futures','plab','local51','recent','issues','town','building','knowledge','residents','cities','family','wonder','domain','supply'].includes(page)?[]:s.archive,goods:s.goods,tech:s.tech,wonders:s.wonders,religions:s.religions,routes:['cities','country'].includes(page)?s.routes.map(({road,...r})=>r):[]}
  }
- function cityView(t){return {id:t.id,fate:t.fate,beacon:t.beacon,ambition:drive51(t),x:t.x,y:t.y,pop:t.census,representatives:t.pop,name:t.name,country:t.country,flag:nation(t).flag,sentiment:nation(t).approval,nation:nation(t).name,radius:radius(t),edu:t.edu,urban:t.urban,none:t.none,hiddenFaith:t.hiddenFaith,lang:t.language,profession:t.profession,district:t.district,army:t.militia,animals:t.species,activity:t.activity,activityEnd:t.activityEnd,mines:t.mines,known:t.lv[2],dial:t.dial,type:t.type,lv:t.lv,lit:t.lit,grid:t.grid,poll:t.poll,pipes:t.pipes,culture:t.culture,color:t.color,rule:t.rule,sovereign:t.sovereign,faith:t.faith,religion:t.religion,belief:t.hiddenFaith?'':sect(t)?.name,arts:t.arts,digital:t.digital,contact:t.contact,art:t.art,sky:t.sky,war:t.war,temp:t.temp,custom:t.custom,biome:t.biome}}
+ function cityView(t){return {id:t.id,water:t.water,fate:t.fate,beacon:t.beacon,ambition:drive51(t),x:t.x,y:t.y,pop:t.census,representatives:t.pop,name:t.name,country:t.country,flag:nation(t).flag,sentiment:nation(t).approval,nation:nation(t).name,radius:radius(t),edu:t.edu,urban:t.urban,none:t.none,hiddenFaith:t.hiddenFaith,lang:t.language,profession:t.profession,district:t.district,army:t.militia,animals:t.species,activity:t.activity,activityEnd:t.activityEnd,mines:t.mines,known:t.lv[2],dial:t.dial,type:t.type,lv:t.lv,lit:t.lit,grid:t.grid,poll:t.poll,pipes:t.pipes,culture:t.culture,color:t.color,rule:t.rule,sovereign:t.sovereign,faith:t.faith,religion:t.religion,belief:t.hiddenFaith?'':sect(t)?.name,arts:t.arts,digital:t.digital,contact:t.contact,art:t.art,sky:t.sky,war:t.war,temp:t.temp,custom:t.custom,biome:t.biome}}
  function structure(b){let key=[b.type,b.state,b.left,b.on,b.fire,Math.floor(b.dur/5)].join();
  if(buildingKeys[b.id]===key)return;buildingKeys[b.id]=key;
  return {id:b.id,x:b.x,y:b.y,town:b.town,type:b.type,state:b.state,left:b.left,total:b.total,fire:b.fire,on:b.on,dur:b.dur}}

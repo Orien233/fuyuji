@@ -1,5 +1,6 @@
 let studio=null,playing=false;
 const defaults=[.66,.56,.62,.52,.57,.32,.48,.45,.36,.39,.42,.38]
+const presets={'原野':defaults,'雨屋':[.12,.29,0,.22,.13,.69,.09,0,.24,0,0,0],'潮眠':[.83,.21,0,.18,.33,.12,0,0,0,0,0,0],'夜林':[.08,.61,0,.19,.49,.18,.57,0,.21,0,0,0],'城巷':[.31,.32,.69,.36,.23,.21,.22,.59,.17,.72,.26,.48]}
 const volumes=defaults.slice(),mixLabels=['海潮','风与林叶','居民活动','配乐','溪流','柔雨','鸟虫','工坊与交通','炉火','集市与港湾','远方战事','庆典与发现']
 function audioWorld(){
  const a=new (window.AudioContext||window.webkitAudioContext)(),rand=Math.random,
@@ -20,13 +21,22 @@ function audioWorld(){
  function source(out){
   let s=a.createBufferSource();s.buffer=noise;s.loop=true;s.connect(out);return s
  }
- const beds=[];
+  const beds=[];
+  // The event buses fade with sleep mode, including events already playing.
+  const quiet=[2,7,9,10,11]
+  function mixLevel(i){return sleepMode&&quiet.includes(i)?0:volumes[i]}
+  function refresh(){
+   channels.forEach((ch,i)=>{
+    for(let out of [ch,sends[i]])out.gain.setTargetAtTime(mixLevel(i),a.currentTime,.28)
+   })
+  }
+  refresh()
  function bed(bus,kind,f,q,x,rate){
   let amp=gain(0,pan(x,channels[bus])),filt=filter(kind,f,q,amp),src=source(filt);
   src.playbackRate.value=rate;src.start(0,rand()*5);beds.push(amp.gain)
  }
  bed(0,'lowpass',480,.42,-.52,1);bed(0,'lowpass',680,.35,.58,.917);
- bed(4,'bandpass',1180,.62,.12,1.13);
+ bed(4,'bandpass',1040,.62,.12,1.13);
  bed(1,'bandpass',350,.94,-.37,.78);bed(5,'lowpass',1150,.42,.52,1.29);
  bed(5,'lowpass',690,.38,-.45,.81)
  let lastGrief=null,until=-1,nextScene=0,bar=0,scoreName='群岛'
@@ -97,7 +107,7 @@ function audioWorld(){
   let focus=selected||worldPoint(vw*.5,vh*.5),seaDist=100,riverDist=100;for(let u=-9;u<=9;u++)for(let w=-9;w<=9;w++){let z=geo.z[cell(focus)+u+w*W],d=Math.hypot(u,w)*9;if(z===2)riverDist=min(riverDist,d);if(z<2)seaDist=min(seaDist,d)}
   let stream=clamp(1-riverDist/98),surf=.08+.92*clamp(1-seaDist/98);
   let levels=[(.115+.06*sin(.79*t)+.025*sin(.33*t))*surf,(.091+.051*sin(.72*t+1.1))*surf,.054*stream,
-    (wind?.095:.035)*(.8+.2*sin(.57*t)),rain?.052:0,rain?.041:0];
+    (wind?.095:.035)*(.7+(geo.grove[cell(focus)]||0)/270)*(.8+.2*sin(.57*t)),rain?(selected?.inside>=0?.024:.052):0,rain?.041:0];
   beds.forEach((g,i)=>g.setTargetAtTime(levels[i],t,i<3?.39:1.18));
   if(!fast()&&!sleepMode&&run&&!modal&&v.event&&v.event.t!==heardEvent){
    let e=v.event,p=v.towns[e.town];heardEvent=e.t;
@@ -112,12 +122,12 @@ function audioWorld(){
   if(run&&!modal&&t>nextBiome){
    nextBiome=t+3+rand()*6;
    let b=geo.z[cell(focus)],place=v.towns[lastRegion],x=rand()*1.6-.8;
-   if([13,14,22,24].includes(b))for(let i=0;i<6;i++)tone(6,t+i*.19,x,1930,2640,.004,.03,.18);
+   if([13,14,22,24].includes(b))for(let i=0;i<6;i++)tone(6,t+i*.19,x,1930,2640,.0028,.03,.18);
    if([10,16,17,23,20].includes(b))grain(1,t,x,b==20?1460:300,.85,.042,.46,2.5);
    let mode=era(place);
-   if(mode==3)bell(2,t,x,196,.016,3.9);
+   if(mode==3)bell(9,t,x,196,.016,3.9);
    if(mode>=5){grain(7,t,x,124,.67,.056,.76,3.8);if(mode==7)tone(7,t+.6,-x,441,662,.009,.18,1.32)}
-   if(place?.arts[7]>0||mode==2)for(let i=0;i<4;i++)grain(9,t+i*.14,x,1150+rand()*1500,.9,.035,.05,.31);
+   if(!sleepMode&&(place?.arts[7]>0||mode==2))for(let i=0;i<4;i++)grain(9,t+i*.14,x,1150+rand()*1500,.9,.035,.05,.31);
   }
 
   if(run&&!fast()&&!sleepMode&&!modal&&t>nextTown){
@@ -165,7 +175,7 @@ function audioWorld(){
       grain(10,t+j*.49,x,215,.7,.07,.05,.64)
      }
     }else if(night<.55){
-     if(town.water>24){tone(9,t,x,147,146,.016,.44,3);grain(9,t+.7,-x,530,.5,.05,.32,2)}
+     if(town.water>24&&age>=2){tone(9,t,x,147,146,.016,.44,3);grain(9,t+.7,-x,530,.5,.05,.32,2)}
      for(let j=0;j<3+age;j++)grain(9,t+rand()*2,x+rand()*.3,260+rand()*440,3,.026,.21,.73)
     }
    }
@@ -207,9 +217,9 @@ function audioWorld(){
    if(rain||weather=='鱼汛'||stream>.48)water(t+.015,rand()*1.8-.9,rain?.003:.012,rain?5:4);
    if(wind)for(let i=0;i<6;i++)grain(1,t+.03+i*.16,-.8+i*.28,1300+rand()*700,1,.044,.12,.61)
   }
-  if($('heard'))$('heard').textContent=scoreName+' · '+weather+'　'+(latest&&t-lastAt<3?latest:stream>.6?'溪水':'潮声')
+  if($('heard'))$('heard').textContent=scoreName+' · '+weather+'　'+(latest&&t-lastAt<3?latest:rain?'柔雨':stream>.6?'溪水':surf>.35?'潮声':'林风')
  }
- return {a,master,channels,sends,action,update,reset(){until=-1;lastGrief=null;sorrow=bar=nextNote=0;nextAction=nextRare=nextTown=0;heardEvent=-1;lastKind=latest=''}}
+ return {a,master,refresh,channels,sends,action,update,reset(){until=-1;lastGrief=null;sorrow=bar=nextNote=0;nextAction=nextRare=nextTown=0;heardEvent=-1;lastKind=latest=''}}
 }
 function hear(k,p){if(playing&&studio)studio.action(k,p)}
 let audioPark=false,musicBed=null,newsAudio=false;
@@ -255,12 +265,20 @@ $('sound').onclick=async()=>{
  }catch{playing=false;toast('当前浏览器无法播放声音')}
 };
 function mixer(){
- show('岛屿声景','<label class="item">助眠模式<input type="checkbox" id="lullaby" '+(sleepMode?'checked':'')+'></label>'+'<div class="spread"><span id="heard" class="accent">'+weather+'　'+(isNight()?'夜晚':'白昼')+'</span><button id="mixToggle" class="action primary">'+(playing?'关闭声景':'开启声景')+'</button></div><p>戴上耳机，靠近溪流听水声，选中居民听他们身边的动静。天气和活动会改变声景，倍速只影响模拟时间。</p>'+mixLabels.map((s,i)=>'<label class="item">'+s+'<input type="range" min="0" max="100" data-bus="'+i+'" value="'+round(volumes[i]*100)+'"><small>'+round(volumes[i]*100)+'%</small></label>').join('')+'<p>暂停时保留自然声和轻音乐。将任意声部调至零即可单独静音。</p>','mix');
- $('lullaby').onchange=e=>{sleepMode=e.target.checked;localWrite('isle50:lullaby',sleepMode);if(studio)studio.master.gain.setTargetAtTime(playing?(sleepMode?.58:.94):0,studio.a.currentTime,.5)};
- $('mixToggle').onclick=()=>$('sound').click();
+ show('岛屿声景','<label class="item">助眠模式<input type="checkbox" id="lullaby" '+(sleepMode?'checked':'')+'></label>'+'<div class="spread"><span id="heard" class="accent">'+weather+'　'+(isNight()?'夜晚':'白昼')+'</span><button id="mixToggle" class="action primary">'+(playing?'关闭声景':'开启声景')+'</button></div><p>戴上耳机，靠近溪流听水声，选中居民听他们身边的动静。天气和活动会改变声景，倍速只影响模拟时间。</p><div class="strip">'+Object.keys(presets).map(key=>'<button class="action" data-preset="'+key+'">'+key+'</button>').join('')+'</div>'+mixLabels.map((s,i)=>'<label class="item">'+s+'<input type="range" min="0" max="100" data-bus="'+i+'" value="'+round(volumes[i]*100)+'"><small>'+round(volumes[i]*100)+'%</small></label>').join('')+'<p>助眠时静音人群、设施、庆典和战事。雨屋随阵雨响起。将任意声部调至零即可单独静音。</p>','mix');
+ $('lullaby').onchange=e=>{sleepMode=e.target.checked;localWrite('isle50:lullaby',sleepMode);studio?.refresh();if(studio)studio.master.gain.setTargetAtTime(playing?(sleepMode?.58:.94):0,studio.a.currentTime,.5)};
+  $('mixToggle').onclick=()=>$('sound').click()
+  document.querySelectorAll('[data-preset]').forEach(button=>button.onclick=()=>{
+    volumes.splice(0,defaults.length,...presets[button.dataset.preset])
+    document.querySelectorAll('[data-bus]').forEach(input=>{
+     input.value=round(volumes[input.dataset.bus]*100)
+     input.nextSibling.textContent=input.value+'%'
+    })
+    studio?.refresh()
+  })
  document.querySelectorAll('[data-bus]').forEach(input=>input.oninput=()=>{
   let i=input.dataset.bus;volumes[i]=input.value/100;input.nextSibling.textContent=input.value+'%';
-  if(studio)for(let route of [studio.channels,studio.sends])route[i].gain.setTargetAtTime(volumes[i],studio.a.currentTime,.05)
+  studio?.refresh()
  })
 }
 $('atmos').onclick=mixer;

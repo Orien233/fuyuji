@@ -262,7 +262,7 @@ function forecast(a){
 let weatherSheet=null;
 function climateLayer(){
  let step=chartMode?18:48,key=[ox,oy,scale,days(tick),vw,vh,seed].join(',');
- if(pool.length&&weatherSheet?.key!=key)addJob({key,weather:true,step,ox,oy,scale,day:days(tick),vw,vh},true);
+ if(pool.length&&weatherSheet?.key!=key)addJob({key,weather:true,warm:v.heat,step,ox,oy,scale,day:days(tick),vw,vh},true);
  const dots=weatherSheet?.key===key?weatherSheet.dots:(!pool.length?weatherDots({step,ox,oy,scale,day:days(tick),vw,vh}):null);
  if(dots)for(let i=0;i<dots.length;i+=3)rect(ctx,dots[i],dots[i+1],step,step,['#bce5ff99','#ffb44488','#32c6ac77','#9ce77566'][dots[i+2]])
 }
@@ -1218,20 +1218,20 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   show(name,h);let draw=()=>{$('roster').innerHTML=L.filter(p=>(p.name+where(p.town)+(p.profession||roles[p.role])).includes($('filter').value)).map(p=>item(p.name+'　'+muted(where(p.town)),(p.profession||roles[p.role])+'　'+job(p),'person',p.id)).join('')};$('filter').oninput=draw;draw();return
  }
  if(page=='cities'){
-  name='聚落与往来';h=title('国家')+data.states.filter(n=>!n.end).map(n=>item(n.name,n.form,'country',n.id)).join('')+title('聚落')+grid([['聚落',t.filter(o=>o.pop).length],['迁居',stat.move],['运货',stat.trade]])+t.map(o=>item(o.name+'　'+muted(o.rule),o.type+'　'+compact(o.pop)+' 人','town',o.id)).join('')+title('交通')+data.routes.map(r=>'<p>'+where(r.a)+' ↔ '+where(r.b)+'　'+muted(r.mode+'　运量 '+r.flow+'　载重 '+(r.maxLoad||0)+'　速度 '+(r.speed||1).toFixed(1)+'<br>铁路里程 '+(r.range||0)+'　航空半径 '+(r.flight||0)+'　船舶航程 '+(r.ship||0)+'　桥跨 '+(r.bridge||0)+(r.pact?'　盟约':'')+(r.aid?'　援助 '+r.aid:''))+'</p>').join('')
+  name='聚落与往来';h=(data.origins?title('三处起源 · 点击定位')+'<div class="strip">'+t.slice(0,3).map(o=>btn(o.name,'goto',cell(o))).join('')+'</div>':'')+title('国家')+data.states.filter(n=>!n.end).map(n=>item(n.name,n.form,'country',n.id)).join('')+title('聚落')+grid([['聚落',t.filter(o=>o.pop).length],['迁居',stat.move],['运货',stat.trade]])+t.map(o=>item(o.name+'　'+muted(o.rule),o.type+'　'+compact(o.pop)+' 人','town',o.id)).join('')+title('交通')+data.routes.map(r=>'<p>'+where(r.a)+' ↔ '+where(r.b)+'　'+muted(r.mode+'　运量 '+r.flow+'　载重 '+(r.maxLoad||0)+'　速度 '+(r.speed||1).toFixed(1)+ (r.mode==='铁路'?'　铁路里程 '+r.range:r.mode==='航空'?'　航空半径 '+r.flight:r.sea?'　船舶航程 '+(r.ship||0):'　桥跨 '+(r.bridge||0))+(r.pact?'　盟约':'')+(r.aid?'　援助 '+r.aid:''))+'</p>').join('')
  }
  if(page=='town'){
   let q=t[id];if(!q)return dismiss();let list=b.filter(o=>o.town==id&&o.state!='废墟');
   name=q.name+'　'+q.type;
-  h=line(chips([q.culture,q.rule]),btn('定位','goto',cell(q)))+grid([['人口',compact(q.census)],['代表人物',q.pop],['建筑',list.length],['发电',q.grid],['用电',q.load||0],['污染',floor(q.poll)]]);
+  h=line(chips([q.culture,q.rule]),btn('定位','goto',cell(q)))+grid([['人口',compact(q.census)],['代表人物',q.pop],['建筑',list.length],...(q.grid||q.load?[['发电',q.grid],['用电',q.load||0],['污染',floor(q.poll)]]:[])]);
   h+=title('社会风气')+grid([['好战',pc(q.hawk??0)],['贪婪',pc(q.greed??0)],['义仓',q.hoard||0]])+muted('战争与饥荒推高好战倾向，贫富差距助长贪婪。议事、教育和法庭可以缓解。')
   h+='<details><summary>地方制度 · '+(q.customs?.length||0)+'</summary>'+(q.customs||[]).map(i=>line(riteInfo[i][0],riteInfo[i][1])).join('')+'</details>'
   h+=item('地方世界线',ending51(q)?.name||'扩张意愿 '+pc(v.towns[id].ambition),'local51',id);if(q.records.length>1){let rows=q.records.slice(-45);h+='<div class="row" style="height:54px;gap:3px;align-items:end">'+rows.map(row=>'<i style="background:#85e4be;border-radius:2px;flex:1;height:'+max(2,50*row[1]/max(...rows.map(z=>z[1])))+'px"></i>').join('')+'</div>'+muted('人口变化　每年记录一次')}
   let landmark=list.filter(j=>j.state=='使用').sort((a,b)=>plans[b.type].l-plans[a.type].l)[0];
   h=item(data.states[q.country].name,'查看国家','country',q.country)+h;
- h+=title('城市生活')+chips([q.profession||q.specialty,q.schooling||'家庭',q.activityEnd>days(tick)?q.activity:'日常'])+grid([['劳动人口',compact(q.workerCount||0)],['老年人口',compact(q.elders)],['服役',compact(q.militia)]])+line('受教育比例',pc(q.edu))+meter(q.edu*100)+line('低收入入学机会',pc(q.poorEdu))+line('失业率',pc(q.jobless))+line('无信仰',pc(q.none))+line('承载条件',q.bottleneck||'发展中')+line('承载估计',compact(q.capacity||0));
+ h+=title(q.urban?'城市生活':'聚落生活')+chips([q.profession||q.specialty,q.schooling||'家庭',q.activityEnd>days(tick)?q.activity:'日常'])+grid([['劳动人口',compact(q.workerCount||0)],['老年人口',compact(q.elders)],['服役',compact(q.militia)]])+line('受教育比例',pc(q.edu))+meter(q.edu*100)+(era(q)>=3?line('低收入入学机会',pc(q.poorEdu))+line('失业率',pc(q.jobless)):'')+line('无信仰',pc(q.none))+line('承载条件',q.bottleneck||'发展中')+line('承载估计',compact(q.capacity||0));
  if(q.bilingual)h+=line('通用语言',q.bilingual);if(q.district?.length)h+=chips(q.district.map(x=>x.type));
- h+='<details><summary>自然生态</summary>'+grid(['林地','食草动物','捕食者','鱼群'].map((x,j)=>[x,round(q.species[j])]))+line('全球增温',data.heat.toFixed(2)+' ℃')+'</details>';
+ h+='<details><summary>自然生态</summary>'+grid(['林地','食草动物','捕食者','鱼群'].map((x,j)=>[x,round(q.species[j])]))+line('积雪 / 蓄水',pc(q.snowpack||0)+' / '+pc(q.aquifer??.5))+line('水情',q.waterCrisis||'平稳')+line('季风增湿',round((q.monsoon||0)*100)+'%')+line('山地雨影',pc(q.shadow||0))+line('寒期降温',(q.glacial||0).toFixed(1)+' ℃')+line('全球增温',data.heat.toFixed(2)+' ℃')+'</details>';
  h+='<details><summary>地方应用</summary>'+branches.map((z,i)=>line(z.name,muted(z.list[q.craft[i]-1]||'探索中'))).join('')+'</details>';
  h+=cityInfo(q,data)+item('协调者',who(q.leader),'person',q.leader)+chips(q.groups);
   h+=line('擅长',muted((q.expertise||[]).map(d=>domains[d]).join('、')));
@@ -1428,7 +1428,7 @@ function restoreCamera(){
   if(q.pid>=0&&v.people.some(p=>p.id==q.pid)){selectPerson(q.pid);tab=q.tab;tracking=q.tracking;scale=q.scale}
   defaults.forEach((d,i)=>{
    volumes[i]=Number.isFinite(q.volumes?.[i])?clamp(q.volumes[i]):d
-   if(studio)for(let route of [studio.channels,studio.sends])route[i].gain.setTargetAtTime(volumes[i],studio.a.currentTime,.1)
+   if(i===defaults.length-1)studio?.refresh()
   })
   if(q.mode!=null)perfMode=q.mode;fx=q.fx??true;labels=q.labels??true;
   if(q.playing&&!playing)$('sound').click()
@@ -1688,7 +1688,7 @@ function sheet5(id){
 sheet5('dialog');sheet5('detail');
 
 function settings(){
- show('世界与存档','<div class="spread">'+muted('浮屿纪 6.0　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
+ show('世界与存档','<div class="spread">'+muted('浮屿纪 6.1　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
  [['labels','居民姓名'],['fx','天气、飞鸟与对话气泡'],['autoSave','自动保存与离线补算']].map(([k,n],i)=>'<label class="item">'+n+'<input id="'+k+'" type="checkbox" '+([labels,fx,autoSave][i]?'checked':'')+'></label>').join('')+
  title('新世界')+'<label class="item">轻量地图　12,288 × 8,064<input type="checkbox" id="lite" '+((localRead('isle50:lite')??((navigator.deviceMemory||8)<=2))?'checked':'')+'></label>'+'<div class="row"><input type="number" min="1" id="seed" aria-label="世界种子" value="'+seed+'">'+btn('随机','dice')+btn('开启世界','new',0,'action primary')+'</div><p>保留原种子可以重演开局。开启新世界前，请保存想保留的进度。</p>'+
  title('存档')+'<div class="row">'+btn('保存副本','copy')+btn('导出','export')+btn('导入','import')+'</div><div id="saves"></div>'+title('观察方式')+'<p>拖动平移，滚轮或双指缩放。点击居民看决策与对话，点击建筑看生产与沿革。点左上角的数字查看居民、聚落和知识。点击日期快速推演，点缩略图跳转，空格暂停，H 隐藏界面。</p>','settings');
@@ -1808,7 +1808,7 @@ addEventListener('keydown',e=>{
 function localDate(){if(fast())return "第 "+(days(tick)+1)+" 天";return date(tick).replace(seasonNames[seas(tick)],seasonNames[localSeason])}
 function whereClimate(a){
  let i=cell(a);if(a.x<0||a.y<0||a.x>W-1||a.y>H-1)return '外洋';
- let cl=climateAt(geo,i,seed,days(tick));return bio[geo.z[i]]+'　'+cl.temp+'℃　'+cl.sky+'　湿度 '+round(cl.wet*100)+'%'
+ let cl=climateAt(geo,i,seed,days(tick));return bio[geo.z[i]]+'　'+cl.temp+'℃　'+cl.sky+'　湿度 '+round(cl.wet*100)+'%　'+(cl.shadow>.1?'背风雨影':cl.monsoon>.08?'湿季风':cl.glacial>2?'寒期':'')
 }
 const bootSeed=randomSeed();
 

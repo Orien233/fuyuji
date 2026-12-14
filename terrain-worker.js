@@ -5,9 +5,9 @@ function canvas(w,h){return new OffscreenCanvas(w,h).getContext('2d',{willReadFr
 onmessage=({data:q})=>{
  if(q.init){dimensions(q.legacy);seed=q.seed;geo=q.map;return}
  if(q.ways){postMessage({paths:q.ways.map(([i,j])=>[i*N+j,path(geo,i,j,false,9000)||[]])});return}
- if(q.weather){postMessage({grid:true,key:q.key,dots:weatherDots(q)});return}
+ if(q.weather){geo.warm=q.warm;postMessage({grid:true,key:q.key,dots:weatherDots(q)});return}
  if(q.cells){
-  let memo={};
+  geo.warm=0;let memo={};
   for(let d=q.from+1;d<=q.from+28;d++){
    let row=memo[d]={};for(let i of q.cells){
     let c=climateAt(geo,i,seed,d);row[i]=[c,(1-abs(20-c.temp)*.023)*(.5+c.wet)]

@@ -484,10 +484,22 @@ function gate(t,i,l){
 }
 function climateAt(m,i,seed,day){
  let x=i%W,y=floor(i/W),lat=y/H-.5,z=m.z[i],k=floor(day/3+(lat>0?2:0))%4;
- let current=sin(x/83+seed)*3,wind=lat>.21||lat<-.21?-1:1,pressure=noise(x-wind*day*19,y+day*6,76,seed+57),front=noise(x-wind*day*13,y,39,seed+4)-pressure;
- let temp=round(29-abs(lat)*86+current-max(0,m.e[i]-15)*.12+sin(k*pi/2)*(5+abs(lat)*24)+3*sin(day/156+seed)-([16,20,7].includes(z)?9:0)+pressure*9+(m.warm||0));
- let wet=clamp(m.rain[i]/220+sin(k*pi/2)*.1+front*.55);
- return {temp,wet,season:k,current,pressure,sky:wet>.58&&front>-.08?temp<1?'落雪':'阵雨':wet<.2?'干旱':pressure<-.25?'林风':temp<1?'北风':'晴'}
+ // Advect moist air inland. Sample the windward ridge and sea without a second climate map.
+ const summer=sin(k*pi/2),belt=clamp(1-abs(abs(lat)-.18)*5)
+ let coast=0,ridge=0
+ const upwind=(lat>0?-1:1)*(summer>0?1:-1)
+ for(let d of [6,14,28,52,88]){
+  const b=i+d*upwind
+  if(x+d*upwind<0||x+d*upwind>=W)break
+  if(m.z[b]<2){coast=1-d/110;break}
+  ridge=max(ridge,m.e[b]-m.e[i])
+ }
+ const monsoon=summer*belt*(.09+coast*.23),shadow=min(.27,ridge*.006)
+ const glacial=max(0,sin(day/690+seed*.09)-.58)*abs(lat)*30
+ let current=sin(x/83+seed+day/380)*(1+coast*4),wind=lat>.21||lat<-.21?-1:1,pressure=noise(x-wind*day*19,y+day*6,76,seed+57),front=noise(x-wind*day*13,y,39,seed+4)-pressure;
+ let temp=round(29-glacial-abs(lat)*86+current-max(0,m.e[i]-15)*.12+sin(k*pi/2)*(5+abs(lat)*24)+3*sin(day/156+seed)-([16,20,7].includes(z)?9:0)+pressure*9+(m.warm||0));
+ let wet=clamp(m.rain[i]/220+monsoon-shadow+summer*.05+front*.55);
+ return {temp,wet,monsoon,shadow,glacial,season:k,current,pressure,sky:wet>.58&&front>-.08?temp<1?'落雪':'阵雨':wet<.2?'干旱':pressure<-.25?'林风':temp<1?'北风':'晴'}
 }
 
 function wonderRule(i){
