@@ -1,0 +1,268 @@
+let studio=null,playing=false;
+const defaults=[.66,.56,.62,.52,.57,.32,.48,.45,.36,.39,.42,.38]
+const volumes=defaults.slice(),mixLabels=['海潮','风与林叶','居民活动','配乐','溪流','柔雨','鸟虫','工坊与交通','炉火','集市与港湾','远方战事','庆典与发现']
+function audioWorld(){
+ const a=new (window.AudioContext||window.webkitAudioContext)(),rand=Math.random,
+  gain=(v,out)=>{let g=a.createGain();g.gain.value=v;g.connect(out);return g},
+  pan=(v,out)=>{let d=a.createStereoPanner();d.pan.value=clamp(v,-1,1);d.connect(out);return d},
+  filter=(type,f,q,out)=>{let n=a.createBiquadFilter();n.type=type;n.frequency.value=f;n.Q.value=q;n.connect(out);return n};
+ const limiter=a.createDynamicsCompressor();limiter.threshold.value=-19;limiter.knee.value=13;limiter.ratio.value=5;limiter.attack.value=.008;limiter.release.value=.32;limiter.connect(a.destination);
+ const master=gain(0,limiter),channels=volumes.map(v=>gain(v,master));
+ const room=a.createConvolver(),ir=a.createBuffer(2,Math.floor(a.sampleRate*.92),a.sampleRate);
+ for(let ch=0;ch<2;ch++){
+  let data=ir.getChannelData(ch);
+  for(let j=0;j<data.length;j++)data[j]=(rand()*2-1)*(1-j/data.length)**4
+ }
+ const sends=volumes.map(v=>gain(v,room));
+ room.buffer=ir;room.connect(filter('lowpass',3800,.4,gain(.13,master)));
+ const noise=a.createBuffer(1,a.sampleRate*6,a.sampleRate),data=noise.getChannelData(0);
+ for(let j=0;j<data.length;j++)data[j]=rand()*2-1;
+ function source(out){
+  let s=a.createBufferSource();s.buffer=noise;s.loop=true;s.connect(out);return s
+ }
+ const beds=[];
+ function bed(bus,kind,f,q,x,rate){
+  let amp=gain(0,pan(x,channels[bus])),filt=filter(kind,f,q,amp),src=source(filt);
+  src.playbackRate.value=rate;src.start(0,rand()*5);beds.push(amp.gain)
+ }
+ bed(0,'lowpass',480,.42,-.52,1);bed(0,'lowpass',680,.35,.58,.917);
+ bed(4,'bandpass',1180,.62,.12,1.13);
+ bed(1,'bandpass',350,.94,-.37,.78);bed(5,'lowpass',1150,.42,.52,1.29);
+ bed(5,'lowpass',690,.38,-.45,.81)
+ let lastGrief=null,until=-1,nextScene=0,bar=0,scoreName='群岛'
+ let sorrow=0,nextStep=0,nextBiome=0,nextTown=0,heardEvent=-1,nextFire=0,nextNote=0,nextBird=0,nextDrop=0,nextAction=0,nextRare=0,nextTone=0,lastKind='',lastAt=0,latest='';
+ function voice(bus,x,time,level,rise,len,wet){
+  let side=pan(x,channels[bus]);if(wet)side.connect(sends[bus]);
+  let v=gain(0,side),e=v.gain;e.setValueAtTime(0,time);
+  e.linearRampToValueAtTime(level,time+rise);e.exponentialRampToValueAtTime(.00001,time+len);return v
+ }
+ function tone(bus,t,x,hz,end,level,attack,len){
+  let o=a.createOscillator();o.frequency.setValueAtTime(hz,t);o.frequency.exponentialRampToValueAtTime(end,t+min(len*.7,.19));
+  o.connect(voice(bus,x,t,level,attack,len,true));o.start(t);o.stop(t+len+.02)
+ }
+ function grain(bus,t,x,hz,q,level,attack,len){
+  let s=source(filter('bandpass',hz,q,voice(bus,x,t,level,attack,len,false)));
+  s.start(t,rand()*5);s.stop(t+len+.02)
+ }
+ function bell(bus,t,x,f,v,d){
+  tone(bus,t,x,f,f*.999,v,.067,d);
+  tone(bus,t+.006,x+.06,f*2.003,f*2,v*.21,.023,d*.51)
+ }
+ function water(t,x,v,bus=1){
+  let hz=bus===5?235+rand()*155:410+rand()*540;
+  tone(bus,t,x,hz,hz*1.8,v,.008,.15);
+  grain(bus,t+.02,x,bus===5?640:1900,.85,v*1.35,.01,.24)
+ }
+ function action(k,p){if(sleepMode||fast())return;
+  if(['chant','cosmic','omen'].includes(k)){
+   let t=a.currentTime;if(t<nextRare||t<nextAction)return;nextRare=t+6;nextAction=t+1;let x=clamp((screen(p).x/vw-.5)*1.8,-.9,.9);
+   let seq=k=='chant'?[146.83,220,293.66]:k=='cosmic'?[220,330,659,880]:[196,246.94];
+   seq.forEach((n,j)=>bell(11,t+.32*j,x,n,.018,2.8));return
+  }
+
+
+  let now=a.currentTime,rare=['birth','discover','hut','feast'].includes(k);
+  if(rare?now<nextRare:now<nextAction)return;
+  if(lastKind==k&&now-lastAt<2.8)return;
+  let u=screen(p),x=clamp(selected?(p.x-selected.x)/18:(u.x/vw-.5)*1.9,-.94,.94);
+  let proximity=selected?clamp(1-dist(selected,p)/20,.06,1):clamp(1.18-Math.hypot(u.x/vw-.5,u.y/vh-.5),.08,1);
+  if(!rare&&p.id!=selected?.id&&rand()>proximity*.82)return;
+  let volume=(.78+rand()*.26)*(rare?max(.57,proximity):proximity);
+  if(rare)nextRare=now+5.8;
+  nextAction=now+(rare?1.25:.62)+rand()*.94;lastKind=k;lastAt=now;
+  let t=now+.015;
+  if(rare){
+   let chords={feast:[220,329.63],birth:[392,523.25,659.25],discover:[440,659.25],hut:[261.63,392]};
+   chords[k].forEach((f,j)=>bell(11,t+j*.38,x+j*.07,f,.038*volume,2.6));nextNote=t+3
+  }else if(k=='fish'){
+   grain(2,t,x,920,.55,.13*volume,.065,.8);
+   for(let j=0;j<4;j++)water(t+.08+rand()*.6,x+rand()*.18,.022*volume,2)
+  }else if(['wood','build','rock'].includes(k)){
+   for(let i=0;i<(k=='build'?3:2);i++){
+    let d=t+i*(.24+rand()*.08),f=(k=='rock'?620:170)*(1+rand()*.24);
+    grain(2,d,x,800+rand()*420,1.5,.18*volume,.012,.21);
+    tone(2,d,x,f,f*.79,.049*volume,.008,k=='rock'?.32:.22);
+    tone(2,d,x,f*2.43,f*2.31,.012*volume,.008,.19)
+   }
+  }else{
+   let leaves=['fruit','plant','walk'].includes(k);
+   for(let j=0;j<5;j++)grain(2,t+rand()*.53,x+rand()*.25-.13,leaves?1150+rand()*2100:470+rand()*970,.9,.075*volume,.04+rand()*.08,.27+rand()*.35);
+   if(k=='share'||k=='study')bell(2,t+.24,x,k=='study'?493.88:392,.02*volume,1.5)
+  }
+  latest=({feast:'聚餐',hut:'新居落成',discover:'新知',birth:'新生',fish:'捞鱼水花',fruit:'摘果',wood:'采木',rock:'敲石',build:'建屋',walk:'草间脚步',share:'分享食物',study:'切磋',chat:'衣袖窸窣',plant:'栽种'})[k]||''
+ }
+ function update(){
+  let t=a.currentTime;if(t<nextTone)return;nextTone=t+.16;
+  let night=fast()?0:1-light(tick),rain=weather=='阵雨',wind=['林风','北风'].includes(weather),snow=weather=='落雪';
+  let focus=selected||worldPoint(vw*.5,vh*.5),seaDist=100,riverDist=100;for(let u=-9;u<=9;u++)for(let w=-9;w<=9;w++){let z=geo.z[cell(focus)+u+w*W],d=Math.hypot(u,w)*9;if(z===2)riverDist=min(riverDist,d);if(z<2)seaDist=min(seaDist,d)}
+  let stream=clamp(1-riverDist/98),surf=.08+.92*clamp(1-seaDist/98);
+  let levels=[(.115+.06*sin(.79*t)+.025*sin(.33*t))*surf,(.091+.051*sin(.72*t+1.1))*surf,.054*stream,
+    (wind?.095:.035)*(.8+.2*sin(.57*t)),rain?.052:0,rain?.041:0];
+  beds.forEach((g,i)=>g.setTargetAtTime(levels[i],t,i<3?.39:1.18));
+  if(!fast()&&!sleepMode&&run&&!modal&&v.event&&v.event.t!==heardEvent){
+   let e=v.event,p=v.towns[e.town];heardEvent=e.t;
+   if(p&&dist(focus,p)<55&&tick-e.t<D){
+    let x=clamp((screen(p).x/vw-.5)*1.8,-.85,.85);
+    if(e.kind=='丰收'){[329.63,392,493.88].forEach((f,j)=>bell(11,t+.1+j*.43,x,f,.021,2.5))}
+    else if(e.kind=='洪水'){for(let j=0;j<4;j++)grain(0,t+j*.45,x,390+j*190,.8,.062,.45,1.82)}
+    else if(e.kind=='地震'){tone(2,t+.03,x,84,58,.024,.16,2.9);grain(2,t+.02,x,160,1.2,.072,.3,2.2)}
+    else for(let j=0;j<8;j++)grain(1,t+j*.18,x+rand()*.19,1150+rand()*1100,1.5,.03,.015,.32)
+   }
+  }
+  if(run&&!modal&&t>nextBiome){
+   nextBiome=t+3+rand()*6;
+   let b=geo.z[cell(focus)],place=v.towns[lastRegion],x=rand()*1.6-.8;
+   if([13,14,22,24].includes(b))for(let i=0;i<6;i++)tone(6,t+i*.19,x,1930,2640,.004,.03,.18);
+   if([10,16,17,23,20].includes(b))grain(1,t,x,b==20?1460:300,.85,.042,.46,2.5);
+   let mode=era(place);
+   if(mode==3)bell(2,t,x,196,.016,3.9);
+   if(mode>=5){grain(7,t,x,124,.67,.056,.76,3.8);if(mode==7)tone(7,t+.6,-x,441,662,.009,.18,1.32)}
+   if(place?.arts[7]>0||mode==2)for(let i=0;i<4;i++)grain(9,t+i*.14,x,1150+rand()*1500,.9,.035,.05,.31);
+  }
+
+  if(run&&!fast()&&!sleepMode&&!modal&&t>nextTown){
+   nextTown=t+2.2+rand()*3.7;
+   let nearby=v.buildings.filter(b=>b.on&&b.state=='使用'&&dist(focus,b)<25&&'轮风港舟厂窑站电塔'.includes(plans[b.type].form));
+   if(nearby.length){
+    let b=pick(nearby,rand),def=plans[b.type],x=clamp((screen(b).x/vw-.5)*1.8,-.88,.88);
+    let level=(1-dist(focus,b)/31)*(1-night*.52)*(selected?1.38:1);
+    if(def.form=='厂'||def.tag=='采'){for(let j=0;j<3;j++)grain(7,t+j*.51,x,def.tag=='采'?260:630,.84,level*.056,.05,def.tag=='采'?.16:.43)}
+    if(def.form=='站'){
+     for(let j=0;j<7;j++){
+      let y=clamp(x-.4+j*.105,-1,1),time=t+j*.22;
+      grain(7,time,y,210+rand()*150,1.25,level*.09,.013,.17);
+      grain(7,time+.07,y,520,1.4,level*.053,.009,.14)
+     }
+     bell(7,t+.05,x,493.88,level*.016,2.1)
+    }else if('轮港舟'.includes(def.form)){
+     for(let j=0;j<5;j++){grain(7,t+.07+j*.48,x,725+rand()*490,.85,.079*level,.1,.73);water(t+.02+j*.48,x,.015*level,9)}
+    }else if('电风塔'.includes(def.form)){
+     for(let j=0;j<3;j++)grain(7,t+.06+j*.7,x,190+j*45,1.1,.074*level,.4,1.3)
+    }else for(let j=0;j<4;j++){
+     tone(7,t+.03+j*.36,x,212,147,.018*level,.006,.2);
+     grain(7,t+.07+j*.36,x,955,1.9,.064*level,.02,.24)
+    }
+    if(t>lastAt+2){lastAt=t;latest=def.name}
+   }
+  }
+  // Preserve missed transitions at high simulation speeds, measured on the audio clock.
+  if(v.grief>=0 && (lastGrief===null?tick-v.grief<12*D:lastGrief!==v.grief)){
+   if(t>until){nextNote=t+.2;bar=0}
+   until=t+38
+  }
+  lastGrief=v.grief
+  sorrow+=((t<until?1:0)-sorrow)*(t<until?.15:.04)
+  const town=nearest(focus,v.towns,u=>u.pop,65)
+  const age=era(town)
+  scoreName=sorrow>.35?'挽歌 · 暮渡':night>.6?'星眠':age>=5?'流光':age>=2?'长街':'初岸'
+  if(t>nextScene&&run&&!modal&&!sleepMode){
+   nextScene=t+4+rand()*4
+   if(town){
+    let x=clamp((screen(town).x/vw-.5)*1.6,-.8,.8)
+    if(v.routes.some(r=>r.war!=null&&(r.a===town.id||r.b===town.id))){
+     for(let j=0;j<4;j++){
+      tone(10,t+j*.49,x,106,58,.032,.035,.63)
+      grain(10,t+j*.49,x,215,.7,.07,.05,.64)
+     }
+    }else if(night<.55){
+     if(town.water>24){tone(9,t,x,147,146,.016,.44,3);grain(9,t+.7,-x,530,.5,.05,.32,2)}
+     for(let j=0;j<3+age;j++)grain(9,t+rand()*2,x+rand()*.3,260+rand()*440,3,.026,.21,.73)
+    }
+   }
+  }
+  if(selected&&t>=nextStep&&run&&!sleepMode&&!fast()){
+   nextStep=t+.43+rand()*.28;let interior=selected.inside>=0;
+   if(selected.walk||interior)grain(2,t,rand()*.25-.125,interior?330:175,1.3,interior?.016:.05,.02,.14)
+  }
+  if(t>nextNote){
+   let seq=sorrow>.35?[146.83,174.61,220,196,174.61,146.83,130.81,110]:
+     age>=5?[220,277.18,329.63,415.3,493.88,415.3,329.63,277.18]:
+     age>=2?[196,293.66,329.63,392,440,392,329.63,293.66]:[261.63,329.63,392,440,523.25,392,329.63,293.66]
+   let f=seq[bar%8]*(night>.6&&sorrow<.35?.5:1)
+   if(bar%4===0)tone(3,t,0,seq[0]/2,seq[0]/2,.029,1.2,8)
+   if(bar%3===1)bell(3,t+.83,-.24,f*1.5,.012,4.2)
+   bell(3,t+.01,rand()*.7-.35,f,.038,4.7+sorrow);bar++;nextNote=t+1.95+rand()*1.32+1.6*sorrow+(sleepMode?2:0)
+  }
+  if(t>nextFire){
+   nextFire=t+.54+rand()*1.42;
+   let hearth=nearest(focus,v.buildings,h=>h.fire>tick,selected?15:45);
+   if(hearth&&run&&!modal){
+    let x=clamp((screen(hearth).x/vw-.5)*1.8,-.85,.85);
+    grain(8,t+.01,x,385,.82,.121,.23,1.87);
+    for(let i=0;i<5;i++)grain(8,t+.04+rand()*.65,x+rand()*.08,950+rand()*1900,1.8,.037+rand()*.048,.003,.036+rand()*.1)
+   }
+  }
+  if(t>nextBird){
+   nextBird=t+4+rand()*9;
+   let x=rand()*1.7-.85;
+   if(night>.65&&season()!=3&&!rain){
+    for(let i=0;i<6;i++)tone(6,t+.01+i*.108,x,2800,2940,.0056,.018,.105)
+   }else if(night<.4&&!rain&&season()!=3){
+    let pitch=1300+rand()*600;
+    [1,1.29,.98].forEach((f,i)=>tone(6,t+.03+i*.205,x,pitch*f,pitch*f*(i==1?.78:1.22),.008,.033,.25))
+   }
+  }
+  if(t>nextDrop){
+   nextDrop=t+(rain?.2:weather=='鱼汛'?.66:2.1)+rand()*(rain?.4:3);
+   if(rain||weather=='鱼汛'||stream>.48)water(t+.015,rand()*1.8-.9,rain?.003:.012,rain?5:4);
+   if(wind)for(let i=0;i<6;i++)grain(1,t+.03+i*.16,-.8+i*.28,1300+rand()*700,1,.044,.12,.61)
+  }
+  if($('heard'))$('heard').textContent=scoreName+' · '+weather+'　'+(latest&&t-lastAt<3?latest:stream>.6?'溪水':'潮声')
+ }
+ return {a,master,channels,sends,action,update,reset(){until=-1;lastGrief=null;sorrow=bar=nextNote=0;nextAction=nextRare=nextTown=0;heardEvent=-1;lastKind=latest=''}}
+}
+function hear(k,p){if(playing&&studio)studio.action(k,p)}
+let audioPark=false,musicBed=null,newsAudio=false;
+function hiddenMusic(){
+ if(!studio||musicBed)return;
+ let {a,channels}=studio,rate=16000,len=60,buf=a.createBuffer(2,rate*len,rate);
+ for(let c=0;c<2;c++){
+  let samples=buf.getChannelData(c);
+  for(let n=0;n<15;n++){
+   let pitch=[220,329.63,246.94,415.3,277.18,493.88,330,277.18][(n*5+2)%8],off=n*4*rate;
+   for(let i=0;i<rate*7;i++){
+    let t=i/rate,u=t*pitch*2*pi,k=(i+off)%samples.length;
+    samples[k]+=.023*(1-Math.exp(-9*t))*Math.exp(-.7*t)*(sin(u)+.28*sin(u*2.003))*((n+c)%2?.64:1)
+   }
+  }
+ }
+ let g=a.createGain(),src=a.createBufferSource();g.gain.value=0;src.buffer=buf;src.loop=true;src.connect(g);g.connect(channels[3]);src.start();musicBed=g.gain
+}
+function soundAway(flag){
+ audioPark=flag;if(!playing||!studio)return;
+ hiddenMusic();let a=studio.a;
+ musicBed.setTargetAtTime(flag?1:0,a.currentTime,.65);
+ if(!flag&&a.state!='running')a.resume().catch(()=>{})
+}
+function mediaSetup(){
+ if(!navigator.mediaSession)return;
+ try{
+  navigator.mediaSession.metadata=new MediaMetadata({title:'浮屿纪',artist:'群岛声景'});
+  for(let k of ['play','pause'])navigator.mediaSession.setActionHandler(k,()=>{if(playing!=(k=='play'))$('sound').click()});
+  navigator.mediaSession.playbackState=playing?'playing':'paused'
+ }catch{}
+}
+
+let muteTimer;
+$('sound').onclick=async()=>{
+ try{
+  studio??=audioWorld();let {a,master}=studio;clearTimeout(muteTimer);
+  playing=!playing;
+  mediaSetup();if(playing){master.gain.setTargetAtTime(sleepMode?.58:.94,a.currentTime,.33);hiddenMusic();soundAway(sleeping);a.resume().catch(()=>{});toast('岛屿声景已开启　点击天气可调音量')}
+  else{master.gain.setTargetAtTime(0,a.currentTime,.046);muteTimer=setTimeout(()=>{if(!playing)a.suspend()},330)}
+  $('sound').title=playing?'关闭声景':'开启声景';$('sound').innerHTML=glyph(playing?10:9);$('sound').classList.toggle('on',playing);$('sound').setAttribute('aria-pressed',String(playing));$('atmos').classList.toggle('on',playing);
+  if($('mixToggle'))$('mixToggle').textContent=playing?'关闭声景':'开启声景'
+ }catch{playing=false;toast('当前浏览器无法播放声音')}
+};
+function mixer(){
+ show('岛屿声景','<label class="item">助眠模式<input type="checkbox" id="lullaby" '+(sleepMode?'checked':'')+'></label>'+'<div class="spread"><span id="heard" class="accent">'+weather+'　'+(isNight()?'夜晚':'白昼')+'</span><button id="mixToggle" class="action primary">'+(playing?'关闭声景':'开启声景')+'</button></div><p>戴上耳机，靠近溪流听水声，选中居民听他们身边的动静。天气和活动会改变声景，倍速只影响模拟时间。</p>'+mixLabels.map((s,i)=>'<label class="item">'+s+'<input type="range" min="0" max="100" data-bus="'+i+'" value="'+round(volumes[i]*100)+'"><small>'+round(volumes[i]*100)+'%</small></label>').join('')+'<p>暂停时保留自然声和轻音乐。将任意声部调至零即可单独静音。</p>','mix');
+ $('lullaby').onchange=e=>{sleepMode=e.target.checked;localWrite('isle50:lullaby',sleepMode);if(studio)studio.master.gain.setTargetAtTime(playing?(sleepMode?.58:.94):0,studio.a.currentTime,.5)};
+ $('mixToggle').onclick=()=>$('sound').click();
+ document.querySelectorAll('[data-bus]').forEach(input=>input.oninput=()=>{
+  let i=input.dataset.bus;volumes[i]=input.value/100;input.nextSibling.textContent=input.value+'%';
+  if(studio)for(let route of [studio.channels,studio.sends])route[i].gain.setTargetAtTime(volumes[i],studio.a.currentTime,.05)
+ })
+}
+$('atmos').onclick=mixer;
+$('debt').onclick=continueAway;resize();logo();storage();heartbeat()
+

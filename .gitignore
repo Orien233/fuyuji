@@ -6,3 +6,7 @@ saves/
 *.zip
 .env
 .env.*
+
+.local-lines
+.smoke*
+.check*
