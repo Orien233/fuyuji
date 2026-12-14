@@ -1,4 +1,4 @@
-importScripts('./common.js')
+importScripts('./common.js','./stories.js','./society.js')
 
 let s,m,rand,active,regions,buildings,local,tiles,audio=[],focus=-1,mask,pathCache=new Map(),cellsByTown;
 const tday=()=>days(s.t),S=()=>seas(s.t),bin=i=>floor(i%W/12)+floor(i/W/12)*300;
@@ -863,13 +863,13 @@ function society(t,pop){
  t.poorEdu=t.edu*clamp(.61+.021*R(t,30)+.01*q);
  let prof=R(t,11),jobs=homeList(t).length;
  t.jobless=clamp(.22+F51(t,4)*.019-F51(t,6)*.012-F51(t,9)*.009+(is51(t,0)?.11:is51(t,8)?.26:is51(t,1)?.46:is51(t,2)?-.11:0)-jobs*.003-.12*t.edu-.004*R(t,12)+(t.war?.18:0)+(n.crisis>day?.15:0),.014,.55);
- t.income=(is51(t,1)?.23:is51(t,0)?1.6:1)*(1+F51(t,7)*.055)*(1+prof*.16+t.lv[9]*.2)*(1-t.jobless);
+ t.income=(1-min(.24,(t.city?.commute||0)*.006))*(is51(t,1)?.23:is51(t,0)?1.6:1)*(1+F51(t,7)*.055)*(1+prof*.16+t.lv[9]*.2)*(1-t.jobless);
  let power=t.grid?1.48+R(t,14)/16:1;
  let density=(1+F51(t,11)*.05+(is51(t,3)?.38:0))*Math.exp(.32*t.lv[1]+.245*t.lv[0]+.14*t.lv[3]+.125*t.lv[6])*(1+R(t,8)*.12)*power;
  let housing=(12+(t.beds||6)*.76)*Math.exp(.32*t.lv[1]+.22*t.lv[9]+.15*R(t,8))*power,
  water=(inherited(t,8)?1.14:1)*(50+jobs*3)*Math.exp(.34*t.lv[5]+.29*R(t,20)+.08*t.lv[1])*(t.pipes?1.8:1),
  grain=(inherited(t,0)?1.06:1)*(45+t.beds)*Math.exp(.35*t.lv[0]+.28*R(t,2)+.08*t.lv[8])*clamp(.52+t.eco,.52,1.5);
- t.capacity=max(32,round(min(housing,water,grain)*(1-t.jobless)));
+ t.capacity=max(32,round(min(housing*(1-(t.city?.need||0)*.16),water,grain)*(1-t.jobless)));
  t.bottleneck=water<=min(housing,grain)?'供水':grain<housing?'粮食':'住宅';
  let served=clamp(.45+t.foodLevel*.26+R(t,2)*.02+(t.pipes?.08:0),.35,1.22);
  let ageLoad=t.elders/max(1,t.census);
@@ -927,7 +927,7 @@ function society(t,pop){
  }
  if(t.grid&&R(t,19)>=7&&!t.airport&&t.census>3000)t.airport=landmark5(t,'机场');
  if(t.grid&&R(t,42)>=8&&!t.spaceport)t.spaceport=landmark5(t,'航天中心');
- if(day%72==0&&t.census>1000){
+ if(day%72==0&&t.census>1000&&e>=3){
  let type=pick(words(e>=5?'体育场 中央车站 高架桥 地铁站 展览馆 金融塔 大剧院 未来社区':'商业街 学院 公园 仓库 码头'));
  if(!t.district?.some(u=>u.type==type))landmark5(t,type)
  }
@@ -1442,7 +1442,7 @@ function dawn(){
  if(tday()%60===0)for(let p of s.people)if(!p.archived&&p.dead&&s.t-p.dead>240*D&&p.rel&&!p.archived){
   p.archived=true;p.dialog=[];p.theories={};p.tutors=[];p.exp=[];p.rel=Object.fromEntries(Object.entries(p.rel).filter(([k,r])=>!s.people[k].dead||p.parents.includes(+k)||s.people[k].parents.includes(p.id)));
  }
- politics5();if(tday()%12==0){accounts();global51()}
+ politics5();if(tday()%12==0){accounts();annual();global51()}
  nature();s.weather=climateAt(m,cell(m.origin),s.seed,tday()).sky;
  for(let t of s.towns){t.pop=regions[t.id].length;t.census=t.pop+t.extra;t.militia=min(t.census,t.militia)}
  const losses=s.stats.death+s.ledger.death-beforeDeaths

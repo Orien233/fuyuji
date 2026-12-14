@@ -1224,6 +1224,13 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   let q=t[id];if(!q)return dismiss();let list=b.filter(o=>o.town==id&&o.state!='废墟');
   name=q.name+'　'+q.type;
   h=line(chips([q.culture,q.rule]),btn('定位','goto',cell(q)))+grid([['人口',compact(q.census)],['代表人物',q.pop],['建筑',list.length],...(q.grid||q.load?[['发电',q.grid],['用电',q.load||0],['污染',floor(q.poll)]]:[])]);
+  if(q.city){
+   let z=q.city
+   h+=title('街坊与生计')+grid([['地价指数',round(z.land*100)],['房租负担',pc(z.rent)],['通勤距离',z.commute+' 格']])+chips(z.org)
+   h+=line('迁居压力',pc(z.need))+meter(z.need*100)
+   h+='<details><summary>代表居民的生计</summary>'+Object.entries(z.classes).map(([k,v])=>line(k,v+' 人')).join('')+'</details>'
+   if(z.last!=null)h+=item('沿着地方纪事回看',z.thread?'发展中':'已记述','story',z.last)
+  }
   h+=title('社会风气')+grid([['好战',pc(q.hawk??0)],['贪婪',pc(q.greed??0)],['义仓',q.hoard||0]])+muted('战争与饥荒推高好战倾向，贫富差距助长贪婪。议事、教育和法庭可以缓解。')
   h+='<details><summary>地方制度 · '+(q.customs?.length||0)+'</summary>'+(q.customs||[]).map(i=>line(riteInfo[i][0],riteInfo[i][1])).join('')+'</details>'
   h+=item('地方世界线',ending51(q)?.name||'扩张意愿 '+pc(v.towns[id].ambition),'local51',id);if(q.records.length>1){let rows=q.records.slice(-45);h+='<div class="row" style="height:54px;gap:3px;align-items:end">'+rows.map(row=>'<i style="background:#85e4be;border-radius:2px;flex:1;height:'+max(2,50*row[1]/max(...rows.map(z=>z[1])))+'px"></i>').join('')+'</div>'+muted('人口变化　每年记录一次')}
@@ -1646,6 +1653,7 @@ function scenes(c,visible,t){
  oval(c,x,y,4,1,'#22352b66');rect(c,x-3,y-5,6,4,'#d59860');rect(c,x+2,y-7,3,3,'#754d3d');rect(c,x-2,y-2,1,3,'#684938')
  }}
  for(let b of u.district||[]){
+ if(b.ward){drawWard(c,b,u,t);continue}
  let x=b.x*8,y=b.y*8,i=words('机场 体育场 中央车站 高架桥 地铁站 展览馆 金融塔 大剧院 未来社区 商业街 学院 公园 仓库 码头 航天中心').indexOf(b.type);
  let light=isNight()?'#ffc875':'#d5e8e1';
  if(i==0){
@@ -1661,6 +1669,25 @@ function scenes(c,visible,t){
  }
  }
  paint51(c,u,t);
+ }
+}
+function drawWard(c,b,u,t){
+ const x=b.x*8,y=b.y*8,ruin=b.condition<.3
+ const j=words('住宅区 商业区 工坊区 学术区 行政区 棚户区 工业区').indexOf(b.type)
+ const color=ruin?'#686157':['#bb6749','#f1b85a','#815e51','#4d8b88','#657a99','#947356','#616973'][j]
+ rect(c,x-23,y-13,47,28,'#755e4b88')
+ rect(c,x-23,y-1,47,4,'#d9ba8d')
+ for(let a=0;a<6;a++){
+  let dx=x-20+(a%3)*14,dy=y+(a<3?-2:13),h=ruin?3+a%4:6+j%5*2+a%3
+  rect(c,dx,dy-h,11,h,'#574e48');rect(c,dx,dy-h,8,h,ruin?'#857365':'#deb684')
+  rect(c,dx-1,dy-h-3,13,4,color)
+  if(!ruin)rect(c,dx+3,dy-5,3,3,isNight()?'#ffdc85':'#495463')
+  if(j===1&&!ruin)for(let k=0;k<4;k++)rect(c,dx+3*k,dy-7,3,3,k%2?'#fbf1cc':color)
+ }
+ if(!ruin&&fx&&!fast())for(let a=0;a<(j===1?7:3);a++){
+  let dx=x-22+(t*5+13*a)%44
+  rect(c,dx,y-2,2,4,a%2?u.flag:'#5b3942');rect(c,dx,y-4,2,2,'#ffdaa0')
+  if(j===1&&a===1)rect(c,dx+2,y-1,5,3,'#975d31')
  }
 }
 function countryPanel(n,data){
@@ -1688,7 +1715,7 @@ function sheet5(id){
 sheet5('dialog');sheet5('detail');
 
 function settings(){
- show('世界与存档','<div class="spread">'+muted('浮屿纪 6.1　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
+ show('世界与存档','<div class="spread">'+muted('浮屿纪 6.2　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
  [['labels','居民姓名'],['fx','天气、飞鸟与对话气泡'],['autoSave','自动保存与离线补算']].map(([k,n],i)=>'<label class="item">'+n+'<input id="'+k+'" type="checkbox" '+([labels,fx,autoSave][i]?'checked':'')+'></label>').join('')+
  title('新世界')+'<label class="item">轻量地图　12,288 × 8,064<input type="checkbox" id="lite" '+((localRead('isle50:lite')??((navigator.deviceMemory||8)<=2))?'checked':'')+'></label>'+'<div class="row"><input type="number" min="1" id="seed" aria-label="世界种子" value="'+seed+'">'+btn('随机','dice')+btn('开启世界','new',0,'action primary')+'</div><p>保留原种子可以重演开局。开启新世界前，请保存想保留的进度。</p>'+
  title('存档')+'<div class="row">'+btn('保存副本','copy')+btn('导出','export')+btn('导入','import')+'</div><div id="saves"></div>'+title('观察方式')+'<p>拖动平移，滚轮或双指缩放。点击居民看决策与对话，点击建筑看生产与沿革。点左上角的数字查看居民、聚落和知识。点击日期快速推演，点缩略图跳转，空格暂停，H 隐藏界面。</p>','settings');
