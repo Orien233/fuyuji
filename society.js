@@ -1,5 +1,5 @@
 // Annual simulation, once per 12 game days. All choices use the world's RNG.
-const availableGroups = [0,1,2,3,5,6]
+const availableGroups = [0,1,2,3,4,5,6]
 const sections=words('乡土 生计 发明 思潮 列国 人物 生态')
 const taleIndex=Array.from({length:8},(_,e)=>tales.filter(b=>b.min<=e&&e<=b.max&&availableGroups.includes(b.g)))
 function qualifies(t,b){
@@ -42,13 +42,33 @@ function chronicle(t){
   h=city.thread={id:b.id,step:0,actor:pick(regions[t.id]).id}
  }
  const b=tales.find(z=>z.id===h.id)
- if(!b||era(t)>b.max+1||era(t)<b.min-1){city.thread=null;return}
+ if(!b||era(t)>b.max||era(t)<b.min){city.thread=null;return}
  const n=nation(t)
  if(h.step===1)h.path=rand()<clamp(.48+t.open*.25+t.edu*.24-(t.greed||0)*.32-t.unrest*.16,.1,.9)?1:2
  const node=h.step===0?0:h.path+(h.step===2?2:0)
  const [title,body]=b.nodes[node]
  const actor=s.people[h.actor]
  let effect=''
+ if(h.step===2){
+  // Apply the cost of the chosen strategy within the episode's own domain.
+  const publicChoice=h.path===1
+  if(publicChoice){const spend=min(2,n.vault*.02);n.vault-=spend;n.cash+=spend}
+  if(/粮|田|种|仓|农|旱/.test(b.name)){
+   if(publicChoice)t.hoard=(t.hoard||0)+2
+   else t.soil=clamp(t.soil-.03,.16,1)
+  }
+  if(/债|银行|货币|信贷|汇票/.test(b.name))n.debt=max(0,n.debt+(publicChoice?-2:4))
+  if(/租|失业|工伤|通勤|转岗/.test(b.name))city.need=clamp(city.need+(publicChoice?-.06:.06))
+  if(/桥|驿|渡口|商路|铁路/.test(b.name))t.xp[4]+=publicChoice?6:2
+  if(/水|雨|河|海/.test(b.name))t.xp[5]+=publicChoice?4:1
+  if(/医|疫/.test(b.name))t.xp[6]+=publicChoice?6:2
+  if(/电|通信|机器|数字/.test(b.name))t.xp[10]+=publicChoice?6:2
+  if(b.g===4){
+   const r=s.routes.find(r=>(r.a===t.id||r.b===t.id)&&s.towns[r.a].country!==s.towns[r.b].country)
+   const d=r&&treaty(s.towns[r.a],s.towns[r.b])
+   if(d)d.trust=clamp(d.trust+(publicChoice?.06:-.06))
+  }
+ }
  if(node===0){t.obs[b.g]+=2;effect='积累地方见闻'}
  else{
   const sign=h.path===1?1:-1,scale=h.step
@@ -67,6 +87,7 @@ function chronicle(t){
   }
  }
  h.prev=record(t,'纪事',t.name+' · '+title,body+'　'+effect,actor&&!actor.dead&&actor.town===t.id?actor:null,h.prev)
+ Object.assign(s.archive[h.prev],{chapter:b.name,branch:['缘起','共济','逐利','共济后续','逐利后续'][node]})
  city.last=h.prev
  if(++h.step===3){city.thread=null;city.next=day+96+floor(rand()*9)*12}
  else city.next=day+12
@@ -115,7 +136,7 @@ function urbanYear(t){
 }
 function annual(){
  for(const t of s.towns)if(t.pop&&regions[t.id].length){urbanYear(t);thoughtYear(t)}
- ideaFlows()
+ ideaFlows();congress()
 }
 // Institutions and schools change on the annual clock. An active project keeps its sunk work.
 const movements=words('共济 自决 重商 尚武 守成 平权 排外 享乐 护林 崇技')
@@ -175,4 +196,92 @@ function ideaFlows(){
    }
   }
  }
+}
+// Pairwise diplomacy uses one memory per pair, even when multiple roads cross a border.
+function treaty(a,b){
+ const lo=min(a.country,b.country),hi=max(a.country,b.country)
+ return s.treaties?.[lo+'-'+hi]
+}
+function reunite(n,o){
+ if(n.end||o.end||n===o)return
+ if(n.total<o.total)[n,o]=[o,n]
+ const group=s.towns.filter(q=>q.country===o.id)
+ if(group.some(q=>q.war!=null)||s.towns.some(q=>q.country===n.id&&q.war!=null))return
+ for(const t of group){t.country=n.id;t.sovereign=n.cap;t.color=n.flag;t.autonomy=.2}
+ for(let k of ['cash','bank','debt','vault','bonds']){n[k]=(n[k]||0)+(o[k]||0);o[k]=0}
+ o.end=s.t;n.members+=group.length;n.form='联邦';n.past.push(n.name);n.name=n.root+'联邦'
+ for(let x of s.states)x.allies=x.allies.filter(i=>i!==o.id)
+ record(s.towns[n.cap],'统一',o.name+' 与 '+n.name+' 缔结联邦','长期互市消解了分离时期的积怨，地方保留自治议事权')
+}
+function congress(){
+ const day=tday(),links=new Set()
+ s.treaties??={}
+ for(let n of s.states)if(!n.end){
+  n.reputation??=.5;n.partners=[];n.leagues=[]
+  const cap=s.towns[n.cap]
+  const towns=s.towns.filter(t=>t.country===n.id&&t.pop)
+  n.burden=clamp(sum(towns,t=>dist(cap,t)/W+(t.language!==cap.language?.14:0))*.24)
+  n.legitimacy=clamp(n.approval*.6+n.reputation*.4-n.burden*.27)
+  const expense=n.vault*n.burden*.04;n.vault-=expense;n.cash+=expense
+  for(let u of towns){
+   if(u.repair>0){
+    const cost=min(n.vault*.03,u.repair)
+    n.vault-=cost;n.cash+=cost;u.repair=max(0,u.repair-cost-.5)
+    if(!u.repair)record(u,'复兴',u.name+' 完成战后重建','街坊恢复生计，外迁家庭可以返乡')
+   }
+   if(u===cap)continue
+   u.identity=clamp((u.identity||.15)+.015*(u.language===cap.language?-.25:1)+u.unrest*.026-(u.bilingual?.01:0))
+   if(u.identity>.62&&!u.dialectName){
+    u.dialectName=u.name+'方言';u.language=u.dialectName
+    record(u,'风土',u.name+' 形成地方方言','距离和地方认同改变了日常用语')
+   }
+   if(u.bilingual&&u.links>1&&day%72===0)u.open=clamp(u.open+.025)
+  }
+ }
+ for(const r of s.routes){
+  const a=s.towns[r.a],b=s.towns[r.b],n=nation(a),o=nation(b)
+  if(n===o||n.end||o.end||!a.pop||!b.pop)continue
+  const key=min(n.id,o.id)+'-'+max(n.id,o.id)
+  if(links.has(key))continue
+  links.add(key)
+  const d=s.treaties[key]??={trust:.36,grudge:0,peace:0,kind:'接触'}
+  const fighting=s.routes.some(q=>q.war!=null&&[n.id,o.id].includes(s.towns[q.a].country)&&[n.id,o.id].includes(s.towns[q.b].country))
+  const prev=d.kind
+  d.grudge=clamp(d.grudge*.973+(fighting?.1:0))
+  d.peace=fighting?0:d.peace+12
+  d.trust=clamp(d.trust+(fighting?-.14:.009+(r.pact?.013:0)+(r.flow?.006:0))-.016*d.grudge-.012*(r.tension||0))
+  const relation=clamp(d.trust-d.grudge*.42)
+  d.kind=fighting?'交战':d.grudge>.38?'停战谈判':relation>.84?'区域议会':relation>.7?'共同防御':relation>.56?'贸易协定':relation>.45?'互助协议':'接触'
+  d.trade=!fighting&&relation>.56;d.defend=!fighting&&relation>.7
+  for(let [x,y] of [[n,o],[o,n]]){
+   x.reputation=clamp(x.reputation*.96+.04*relation)
+   x.opinion[y.id]=clamp((x.opinion[y.id]||0)*.96+(relation-.46)*.085,-1,1)
+   x.partners.push({id:y.id,kind:d.kind,trust:d.trust,grudge:d.grudge})
+   if(d.defend)x.leagues.push(y.id)
+  }
+  if(prev!==d.kind&&d.kind!=='交战'){
+   record(a,'外交',n.name+' 与 '+o.name+' · '+d.kind,'互信 '+round(d.trust*100)+'%，历史积怨 '+round(d.grudge*100)+'%')
+  }
+  if(d.peace>360&&relation>.86&&(n.parent===o.id||o.parent===n.id)&&min(n.legitimacy,o.legitimacy)>.45)reunite(n,o)
+ }
+ for(let n of s.states)if(!n.end){
+  const friends=n.partners.filter(p=>p.trust>.84&&!s.states[p.id].end)
+  n.community=friends.length>=2
+  if(n.community)n.approval=clamp(n.approval+.025)
+ }
+}
+function aftermath(w,l,r){
+ const n=nation(w),o=nation(l)
+ const shelter=nearest(l,s.towns,u=>u!==l&&u!==w&&u.pop&&u.war==null&&u.foodLevel>.55&&s.routes.some(q=>q.war==null&&((q.a===u.id&&q.b===l.id)||(q.b===u.id&&q.a===l.id))))
+ if(shelter&&l.extra>30){
+  let count=floor(l.extra*.035)
+  l.extra-=count;shelter.extra+=count;shelter.census+=count;l.census-=count
+  s.stats.move+=count;shelter.bilingual=l.language
+  record(shelter,'迁徙',shelter.name+' 接纳 '+count+' 位避难者','来自'+l.name+'的家庭带来了自己的语言与手艺',null,r.war)
+ }
+ l.repair=min(80,16+r.rounds*6)
+ for(let b of homeList(l).slice(0,3))b.dur=max(1,b.dur-14)
+ const d=treaty(w,l)
+ if(d){d.grudge=clamp(d.grudge+.32);d.peace=0;d.trust*=.55}
+ if(n!==o)n.reputation=clamp((n.reputation??.5)-.04)
 }

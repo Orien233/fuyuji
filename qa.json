@@ -1,0 +1,67 @@
+{
+  "deepseek": {
+    "requests": 290,
+    "logged": 289,
+    "input": 54269,
+    "output": 71983,
+    "upperRMB": 0.700402
+  },
+  "audio": [
+    {
+      "scene": "雨夜木屋",
+      "peak": 0.0687,
+      "rms": 0.01291,
+      "brightness": 0.061,
+      "tail": 0.257
+    },
+    {
+      "scene": "深海孤岛",
+      "peak": 0.106,
+      "rms": 0.01466,
+      "brightness": 0.047,
+      "tail": 0.236
+    },
+    {
+      "scene": "夏夜虫鸣",
+      "peak": 0.07,
+      "rms": 0.01184,
+      "brightness": 0.131,
+      "tail": 0.237
+    },
+    {
+      "scene": "溪谷晨雾",
+      "peak": 0.0885,
+      "rms": 0.01533,
+      "brightness": 0.186,
+      "tail": 0.245
+    },
+    {
+      "scene": "雪山壁炉",
+      "peak": 0.0746,
+      "rms": 0.01316,
+      "brightness": 0.092,
+      "tail": 0.246
+    },
+    {
+      "scene": "古城夜雨",
+      "peak": 0.0569,
+      "rms": 0.01025,
+      "brightness": 0.054,
+      "tail": 0.248
+    },
+    {
+      "scene": "远港灯火",
+      "peak": 0.0683,
+      "rms": 0.01207,
+      "brightness": 0.035,
+      "tail": 0.236
+    },
+    {
+      "scene": "星际漂流",
+      "peak": 0.0553,
+      "rms": 0.00902,
+      "brightness": 0.003,
+      "tail": 0.277
+    }
+  ]
+}

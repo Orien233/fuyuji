@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 
-<title>浮屿纪 6.3　思想的火种</title>
+<title>浮屿纪 6.4　列国春秋</title>
 <link rel="icon" href="./isle-192.png">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./isle-192.png">
@@ -170,7 +170,10 @@ body[data-era="7"] :is(#time,#layers,#tools){background-image:radial-gradient(#e
 #contents .path51 summary{border:none;color:#c9c5db;font-size:12px;font-weight:400;margin:6px 0 0;line-height:1.6}
 #contents .path51 .action{color:var(--signal);border-color:#62708e}
 #contents .strip .future51{flex-basis:100%;color:var(--mint);font-weight:bold;gap:10px;letter-spacing:2px}
-</style></head><body>
+#veil:not([hidden]){display:grid;position:fixed;inset:0;background:#020718eb;color:#869983;z-index:99999;width:100%;height:100%;place-items:center;font-size:13px}
+#contents [data-room]{margin:3px}
+#contents .strip:has([data-room]){display:flex;flex-wrap:wrap}
+</style></head><body><button hidden id="veil">轻触返回</button>
 <canvas id="world" aria-label="浮屿纪地图，可拖动、缩放、点击居民和建筑"></canvas>
 <div id="hud"><div id="perf" hidden></div><button id="debt" class="glass" hidden></button>
 <div id="brand" class="flex"><canvas id="logo" width="32" height="32"></canvas><div><strong>浮屿纪</strong><span>ISLE CHRONICLES</span></div></div>

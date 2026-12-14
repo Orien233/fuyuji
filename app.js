@@ -372,7 +372,17 @@ function services(c,inView){
  }
 }
 function battleFront(c,r,t,inView){
- if(!r.road?.length||r.phase!=='交战')return
+ if(!r.road?.length)return
+ if(r.phase!=='交战'){
+  const f=clamp((days(tick)-r.started)/18)*.47
+  for(const side of [0,1])for(let j=0;j<12;j++){
+   const q=pos(r.road[floor((side?1-f:f)*(r.road.length-1))])
+   const x=q.x*8+(j%3-1)*6,y=q.y*8+floor(j/3)*6
+   if(!inView(x,y))continue
+   rect(c,x,y,4,6,v.towns[side?r.b:r.a].flag);rect(c,x,y-3,4,3,'#ebcfac')
+  }
+  return
+ }
  const mid=floor(r.road.length/2),p=pos(r.road[mid])
  if(!inView(p.x*8,p.y*8,120))return
  const q=pos(r.road[min(mid+6,r.road.length-1)])
@@ -715,6 +725,13 @@ function render(t){
   for(let r of v.routes)if(r.flow&&r.road.length&&r.last+20*D>tick&&r.war==null)for(let j=0;j<min(3,1+floor(r.flow/260));j++)vehicle(c,r,t,j);
   traffic(c,t)
   if(!coarse&&scale>.65)for(const r of v.routes)if(r.war!=null)battleFront(c,r,t,inView)
+  if(!coarse)for(const town of v.towns)if(town.repair>0&&inView(town.x*8,town.y*8)){
+   for(let j=0;j<8;j++){
+    let dx=town.x*8+j*6-20,dy=town.y*8+sin(j)*10
+    rect(c,dx,dy,5,3,'#785d50')
+    oval(c,dx,dy-8-(fx&&!sleepMode?(t*4+j)%18:0),5,6,'#51453b52')
+   }
+  }
   if(!fast()&&fx){
    for(let i=0;i<16;i++){
     let x=(i*121+t*11)%900+geo.origin.x*8-460,y=geo.origin.y*8-130+sin(t*.55+i)*12+floor(i/4)*66+(i%4)*4;
@@ -1187,12 +1204,13 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   else if(page=='wonders')h+=data.wonders.map(w=>item(w.name,where(w.town)+'　'+w.state,'wonder',w.id)).join('')||muted('尚无奇观倡议');
   else if(page=='annals'){
    let end=data.archive.length-id;
-   h+='<input id="chronSearch" autocomplete="off" style="width:100%;margin:10px 0" placeholder="查找人物、聚落或事件" aria-label="通史检索"><div id="chronRows">'+muted('共 '+data.archive.length+' 条重要记录')+excerpt(data.archive.slice(max(0,end-60),end));
+   h+='<div class="strip">'+['纪事','外交','学术','革命','统一'].map(k=>'<button class="action" data-tag="'+k+'">'+k+'</button>').join('')+'</div><input id="chronSearch" autocomplete="off" style="width:100%;margin:10px 0" placeholder="查找人物、聚落或事件" aria-label="通史检索"><div id="chronRows">'+muted('共 '+data.archive.length+' 条重要记录')+excerpt(data.archive.slice(max(0,end-60),end));
    if(end>60)h+=item('更早的历史','下一页','annals',id+60);
    h+='</div>';show(name,h);let base=$('chronRows').innerHTML;
+   document.querySelectorAll('[data-tag]').forEach(b=>b.onclick=()=>{const input=$('chronSearch');input.value=b.dataset.tag;input.dispatchEvent(new Event('input'))})
    $('chronSearch').oninput=e=>{let k=e.target.value.trim(),rows=data.archive.filter(u=>[u.txt,u.cause,u.tag,where(u.town),who(u.p),date(u.t),String(days(u.t)),...(t[u.town]?.aliases||[]),data.states[t[u.town]?.country]?.name,...(data.states[t[u.town]?.country]?.past||[])].some(t=>t?.includes(k)));
     $('chronRows').innerHTML=k?muted('匹配 '+rows.length+' 条'+(rows.length>90?'　仅显示最近 90 条':''))+excerpt(rows):base};return
-  }else h+=excerpt(data.archive.filter(e=>page=='space'?['天象','星海'].includes(e.tag):page=='wars'?['吞并','割地','政权更替','停战','独立','革命','宗教战争','领土冲突'].includes(e.tag):e.town==id))
+  }else h+=excerpt(data.archive.filter(e=>page=='space'?['天象','星海'].includes(e.tag):page=='wars'?['吞并','割地','政权更替','停战','外交','统一','独立','革命','宗教战争','领土冲突'].includes(e.tag):e.town==id))
  }
  if(page=='faith'){
   let f=data.religions[id];if(!f)return dismiss();name=f.name;h=item('教派谱系','返回','religions')+chips([faithStyles[f.branch],f.rite,short(f.t)])+item('创立者',who(f.founder),'person',f.founder)+item('发源地',where(f.town),'town',f.town);
@@ -1205,7 +1223,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
  }
  if(page=='story'){
   let e=data.archive[id];if(!e)return dismiss();name=e.tag+'　'+short(e.t);
-  h=box('<b>'+e.txt+'</b><p>'+e.cause+'</p>');if(e.p!=null)h+=item('人物',who(e.p),'person',e.p);
+  h=(e.chapter?chips([e.chapter,e.branch]):'')+box('<b>'+e.txt+'</b><p>'+e.cause+'</p>');if(e.p!=null)h+=item('人物',who(e.p),'person',e.p);
   if(e.town>=0)h+=item('地点',where(e.town),'town',e.town)+line(btn('定位','goto',cell(t[e.town])),btn('地方志','townstory',e.town));
   if(e.prev!=null)h+=title('前序记录')+eventItem(data.archive[e.prev]);
   h+=title('后续')+excerpt(data.archive.filter(k=>k.prev==id),6)+historyMenu()
@@ -1224,6 +1242,8 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   let q=t[id];if(!q)return dismiss();let list=b.filter(o=>o.town==id&&o.state!='废墟');
   name=q.name+'　'+q.type;
   h=line(chips([q.culture,q.rule]),btn('定位','goto',cell(q)))+grid([['人口',compact(q.census)],['代表人物',q.pop],['建筑',list.length],...(q.grid||q.load?[['发电',q.grid],['用电',q.load||0],['污染',floor(q.poll)]]:[])]);
+  if(q.repair>0)h+=line('战后重建',meter(100-q.repair*1.25))
+  if(q.id!==q.sovereign)h+=line('地方认同',pc(q.identity))+line('自治倾向',pc(q.autonomy))
   if(q.city){
    let z=q.city
    h+=title('街坊与生计')+grid([['地价指数',round(z.land*100)],['房租负担',pc(z.rent)],['通勤距离',z.commute+' 格']])+chips(z.org)
@@ -1243,7 +1263,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   let landmark=list.filter(j=>j.state=='使用').sort((a,b)=>plans[b.type].l-plans[a.type].l)[0];
   h=item(data.states[q.country].name,'查看国家','country',q.country)+h;
  h+=title(q.urban?'城市生活':'聚落生活')+chips([q.profession||q.specialty,q.schooling||'家庭',q.activityEnd>days(tick)?q.activity:'日常'])+grid([['劳动人口',compact(q.workerCount||0)],['老年人口',compact(q.elders)],['服役',compact(q.militia)]])+line('受教育比例',pc(q.edu))+meter(q.edu*100)+(era(q)>=3?line('低收入入学机会',pc(q.poorEdu))+line('失业率',pc(q.jobless)):'')+line('无信仰',pc(q.none))+line('承载条件',q.bottleneck||'发展中')+line('承载估计',compact(q.capacity||0));
- if(q.bilingual)h+=line('通用语言',q.bilingual);if(q.district?.length)h+=chips(q.district.map(x=>x.type));
+ if(q.bilingual)h+=line('通用语言',q.bilingual);if(q.district?.length)h+=chips(q.district.map(x=>x.type+(x.ward&&x.condition<.3?'·荒废':'')));
  h+='<details><summary>自然生态</summary>'+grid(['林地','食草动物','捕食者','鱼群'].map((x,j)=>[x,round(q.species[j])]))+line('积雪 / 蓄水',pc(q.snowpack||0)+' / '+pc(q.aquifer??.5))+line('水情',q.waterCrisis||'平稳')+line('季风增湿',round((q.monsoon||0)*100)+'%')+line('山地雨影',pc(q.shadow||0))+line('寒期降温',(q.glacial||0).toFixed(1)+' ℃')+line('全球增温',data.heat.toFixed(2)+' ℃')+'</details>';
  h+='<details><summary>地方应用</summary>'+branches.map((z,i)=>line(z.name,muted(z.list[q.craft[i]-1]||'探索中'))).join('')+'</details>';
  h+=cityInfo(q,data)+item('协调者',who(q.leader),'person',q.leader)+chips(q.groups);
@@ -1703,6 +1723,10 @@ function countryPanel(n,data){
  if(n.past.length)h+='<details><summary>历史国号　'+n.past.length+'</summary>'+chips([...new Set(n.past)])+'</details>';
  h+='<details open><summary>经济与财政</summary>'+grid([['产出',compact(round(n.output||0))],['国库',round(n.vault)],['税率',pc(n.tax)],['债务',round(n.debt+(n.bonds||0))],['通胀',pc(n.inflation)],['资本指数',round(n.index||100)]])+line(n.currency,'汇率 '+n.rate.toFixed(2))+line('收入差距',pc(n.inequality))+'</details>';
  h+='<details><summary>价值观</summary>'+n.values.map((a,j)=>line(virtues[j],pc(a))+meter(a*100)).join('')+'</details>';
+ h+=title('疆域与协定')+grid([['信誉',pc(n.reputation??.5)],['合法性',pc(n.legitimacy??n.approval)],['行政负担',pc(n.burden)]])
+ if(n.leagues?.length)h+=line('共同防御',chips(n.leagues.filter(id=>!data.states[id]?.end).map(id=>data.states[id].name)))
+ if(n.community)h+=chips(['多国共同体'])
+ h+=(n.partners||[]).filter(p=>!data.states[p.id]?.end).map(p=>item(data.states[p.id].name+' · '+p.kind,'互信 '+pc(p.trust)+'　积怨 '+pc(p.grudge),'country',p.id)).join('')
  h+=title('外交与舆论')+line('新闻自由度',pc(n.press))+chips(n.allies.map(i=>data.states[i]?.name).filter(Boolean));
  h+=n.news.slice(0,6).map(d=>item(d.headline+'　'+data.states[d.by].name,d.official+'　关注 '+d.public+'%','story',d.event)).join('')||muted('尚无国外报道');
  h+=title('所属城市')+cities.map(t=>item(t.name,compact(t.pop)+' 人','town',t.id)).join('');
@@ -1721,7 +1745,7 @@ function sheet5(id){
 sheet5('dialog');sheet5('detail');
 
 function settings(){
- show('世界与存档','<div class="spread">'+muted('浮屿纪 6.3　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
+ show('世界与存档','<div class="spread">'+muted('浮屿纪 6.4　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
  [['labels','居民姓名'],['fx','天气、飞鸟与对话气泡'],['autoSave','自动保存与离线补算']].map(([k,n],i)=>'<label class="item">'+n+'<input id="'+k+'" type="checkbox" '+([labels,fx,autoSave][i]?'checked':'')+'></label>').join('')+
  title('新世界')+'<label class="item">轻量地图　12,288 × 8,064<input type="checkbox" id="lite" '+((localRead('isle50:lite')??((navigator.deviceMemory||8)<=2))?'checked':'')+'></label>'+'<div class="row"><input type="number" min="1" id="seed" aria-label="世界种子" value="'+seed+'">'+btn('随机','dice')+btn('开启世界','new',0,'action primary')+'</div><p>保留原种子可以重演开局。开启新世界前，请保存想保留的进度。</p>'+
  title('存档')+'<div class="row">'+btn('保存副本','copy')+btn('导出','export')+btn('导入','import')+'</div><div id="saves"></div>'+title('观察方式')+'<p>拖动平移，滚轮或双指缩放。点击居民看决策与对话，点击建筑看生产与沿革。点左上角的数字查看居民、聚落和知识。点击日期快速推演，点缩略图跳转，空格暂停，H 隐藏界面。</p>','settings');

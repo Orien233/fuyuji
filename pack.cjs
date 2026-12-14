@@ -1,5 +1,5 @@
 const fs=require('fs'),assert=require('assert/strict')
-const root='.check-ds/'
+const root='.check-v2/'
 const ages=[
  '12111111222222222222','01222222333344445566','01222223333344555667',
  '012222233333445566','01222222333334455667','012233334566','0122334556'
@@ -8,6 +8,14 @@ const stories=[],seen=new Set()
 for(const [g,row] of ages.entries()) for(let i=0;i<row.length;i++){
  const id=g+'-'+i
  const [group,index,name,nodes]=JSON.parse(fs.readFileSync(root+id+'.json','utf8'))
+ if(id==='1-0'&&nodes[3][0]==='债缚猎人')[nodes[3],nodes[4]]=[nodes[4],nodes[3]]
+ const edits={
+  '0-5':['果园积水','合挖排洪沟','私引渠水','补坎分果','好水独占'],
+
+  '2-13':['死亡簿上的疑点','工友合筹调查费','药铺竞买记录','互助会核对病案','死因记录封存'],
+  '3-17':['合成公民候诊','邻里拼车送医','转卖诊所号源','互助接送','调度权易手']
+ }
+ if(edits[id])nodes.forEach((p,j)=>p[0]=edits[id][j])
  assert.equal(group,g);assert.equal(i,index)
  assert.equal(nodes.length,5)
  let min=Number(row[i])
