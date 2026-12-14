@@ -371,6 +371,35 @@ function services(c,inView){
   }
  }
 }
+function battleFront(c,r,t,inView){
+ if(!r.road?.length||r.phase!=='交战')return
+ const mid=floor(r.road.length/2),p=pos(r.road[mid])
+ if(!inView(p.x*8,p.y*8,120))return
+ const q=pos(r.road[min(mid+6,r.road.length-1)])
+ c.save();c.translate(p.x*8,p.y*8);c.rotate(Math.atan2(q.y-p.y,q.x-p.x))
+ const moving=run&&!fast()&&fx&&!sleepMode
+ const time=moving?t:0
+ for(let side of [-1,1]){
+  const town=v.towns[side<0?r.a:r.b],color=town.flag||town.color
+  const ranks=min(4,1+floor(Math.log10(1+town.army)))
+  for(let i=0;i<ranks*7;i++){
+   const row=floor(i/7),y=(i%7-3)*9+row*2,x=side*(11+row*11+sin(time*4+i)*3)
+   oval(c,x,y+3,5,2,'#392e3477')
+   rect(c,x-3,y-4,6,7,color);rect(c,x-2,y-7,4,3,'#efc09a')
+   rect(c,x-3,y-9,6,3,era(town)>3?'#344353':'#c39451')
+   rect(c,x-side*4-1,y-3,3,6,'#ffe5b2')
+   if(i===3){rect(c,x,y-27,1,22,'#53392d');for(let j=0;j<16;j++)rect(c,x+j*side,y-26+sin(j*.4+time*4)*2,2,8,color)}
+  }
+  if(!moving)continue
+  for(let j=0;j<9;j++){
+   const f=(time*.84+j*.37)%1,x=side*(32-61*f),y=(j-4)*7
+   rect(c,x,y-4-25*sin(pi*f),4,2,'#ffe7a3')
+   oval(c,side*5+sin(j)*6,y-22*f,2+6*f,3+6*f,'#68534a4d')
+   if(f>.76)for(let k=0;k<6;k++)rect(c,x+cos(k)*9,y+sin(k)*10,2,2,'#ffbe5c')
+  }
+ }
+ c.restore()
+}
 function traffic(c,t){
  for(let trip of v.moves){
   let u=pos(trip.road[clamp(floor(trip.road.length*(tick-trip.when)/max(1,trip.arrive-trip.when)),0,trip.road.length-1)]);
@@ -684,7 +713,8 @@ function render(t){
   }
   services(c,inView);
   for(let r of v.routes)if(r.flow&&r.road.length&&r.last+20*D>tick&&r.war==null)for(let j=0;j<min(3,1+floor(r.flow/260));j++)vehicle(c,r,t,j);
-  traffic(c,t);
+  traffic(c,t)
+  if(!coarse&&scale>.65)for(const r of v.routes)if(r.war!=null)battleFront(c,r,t,inView)
   if(!fast()&&fx){
    for(let i=0;i<16;i++){
     let x=(i*121+t*11)%900+geo.origin.x*8-460,y=geo.origin.y*8-130+sin(t*.55+i)*12+floor(i/4)*66+(i%4)*4;
@@ -1194,6 +1224,8 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   let q=t[id];if(!q)return dismiss();let list=b.filter(o=>o.town==id&&o.state!='废墟');
   name=q.name+'　'+q.type;
   h=line(chips([q.culture,q.rule]),btn('定位','goto',cell(q)))+grid([['人口',compact(q.census)],['代表人物',q.pop],['建筑',list.length],['发电',q.grid],['用电',q.load||0],['污染',floor(q.poll)]]);
+  h+=title('社会风气')+grid([['好战',pc(q.hawk??0)],['贪婪',pc(q.greed??0)],['义仓',q.hoard||0]])+muted('战争与饥荒推高好战倾向，贫富差距助长贪婪。议事、教育和法庭可以缓解。')
+  h+='<details><summary>地方制度 · '+(q.customs?.length||0)+'</summary>'+(q.customs||[]).map(i=>line(riteInfo[i][0],riteInfo[i][1])).join('')+'</details>'
   h+=item('地方世界线',ending51(q)?.name||'扩张意愿 '+pc(v.towns[id].ambition),'local51',id);if(q.records.length>1){let rows=q.records.slice(-45);h+='<div class="row" style="height:54px;gap:3px;align-items:end">'+rows.map(row=>'<i style="background:#85e4be;border-radius:2px;flex:1;height:'+max(2,50*row[1]/max(...rows.map(z=>z[1])))+'px"></i>').join('')+'</div>'+muted('人口变化　每年记录一次')}
   let landmark=list.filter(j=>j.state=='使用').sort((a,b)=>plans[b.type].l-plans[a.type].l)[0];
   h=item(data.states[q.country].name,'查看国家','country',q.country)+h;
@@ -1226,7 +1258,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   h+=t.filter(x=>x.stock[goodsName]>0).map(x=>item(x.name,x.stock[goodsName]+' 份','town',x.id)).join('')||muted('尚无结余');
   let display=d=>{let match=b.find(x=>x.type==d.id&&x.state=='使用');return item(d.name,recipe(d.input||[])+' → '+recipe(d.output),match?'building':'domain',match?.id??d.d)};
   h+=title('供应')+(producers.map(display).join('')||muted('采集或回收'));
-  h+=title('使用')+(consumers.map(display).join('')||muted(foodSet.includes(goodsName)?'分食、围炉或养育后代':'聚落服务、储备或交换'));
+  h+=title('使用')+(consumers.map(display).join('')||muted(foodSet.includes(goodsName)?'分食、聚餐或养育后代':'聚落服务、储备或交换'));
  }
  if(page=='knowledge'){
   name='文明知识志';h=grid([['累计发现',Object.keys(data.tech).length],['建筑类型',new Set(b.map(z=>z.type)).size],['物资',Object.keys(data.goods).length]])+item('前沿工程',sum(projects51,z=>z.list.filter(k=>data.tech[k]).length)+' / 128','plab',-1);
@@ -1248,7 +1280,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
    h+=grid([['争议',stat.disputes],['解决',stat.resolve],['停工',L.filter(p=>p.strike>tick).length]])+data.issues.slice().reverse().map(u=>box(line(who(u.a)+' 与 '+who(u.b),'<span class="'+(u.end?'accent':'red')+'">'+u.stage+'</span>')+muted(short(u.when)+'　'+where(u.town)) +'<p>起因　'+u.reason+'　支持者 '+u.support.length+' 人</p>'+btn('查看当事人','person',u.a))).join('');
    if(!data.issues.length)h+=muted('近期没有纠纷。')
   }else{
-   h+=grid([['交谈',stat.talk],['围炉',stat.feast],['改建',stat.upgrade]])+(page=='recent'?data.log:data.archive.slice(-60).reverse()).map(e=>item('<span class="accent">'+e.tag+'</span>　'+e.txt,short(e.t),e.id!=null?'story':e.p!=null?'person':e.town>=0&&e.town!=null?'town':'none',e.id??e.p??e.town)).join('')
+   h+=grid([['交谈',stat.talk],['聚餐',stat.feast],['改建',stat.upgrade]])+(page=='recent'?data.log:data.archive.slice(-60).reverse()).map(e=>item('<span class="accent">'+e.tag+'</span>　'+e.txt,short(e.t),e.id!=null?'story':e.p!=null?'person':e.town>=0&&e.town!=null?'town':'none',e.id??e.p??e.town)).join('')
   }
  }
  show(name,h)
@@ -1444,7 +1476,7 @@ function validateSave(text){
  }catch{return null}
 }
 function restore(text,id){
- let data=validateSave(text);if(!data)return toast('无法载入，请选择浮屿纪 5.x 存档。');
+ let data=validateSave(text);if(!data)return toast('无法载入，请选择浮屿纪 5.x / 6.x 存档。');
  start(data.seed,data,null)
 }
 let resourceFilter=-1,perspective=-1,favourites=localRead('isle50:pins')||[1,3,5],sleepMode=!!localRead('isle50:lullaby');
@@ -1656,7 +1688,7 @@ function sheet5(id){
 sheet5('dialog');sheet5('detail');
 
 function settings(){
- show('世界与存档','<div class="spread">'+muted('浮屿纪 5.2　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
+ show('世界与存档','<div class="spread">'+muted('浮屿纪 6.0　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
  [['labels','居民姓名'],['fx','天气、飞鸟与对话气泡'],['autoSave','自动保存与离线补算']].map(([k,n],i)=>'<label class="item">'+n+'<input id="'+k+'" type="checkbox" '+([labels,fx,autoSave][i]?'checked':'')+'></label>').join('')+
  title('新世界')+'<label class="item">轻量地图　12,288 × 8,064<input type="checkbox" id="lite" '+((localRead('isle50:lite')??((navigator.deviceMemory||8)<=2))?'checked':'')+'></label>'+'<div class="row"><input type="number" min="1" id="seed" aria-label="世界种子" value="'+seed+'">'+btn('随机','dice')+btn('开启世界','new',0,'action primary')+'</div><p>保留原种子可以重演开局。开启新世界前，请保存想保留的进度。</p>'+
  title('存档')+'<div class="row">'+btn('保存副本','copy')+btn('导出','export')+btn('导入','import')+'</div><div id="saves"></div>'+title('观察方式')+'<p>拖动平移，滚轮或双指缩放。点击居民看决策与对话，点击建筑看生产与沿革。点左上角的数字查看居民、聚落和知识。点击日期快速推演，点缩略图跳转，空格暂停，H 隐藏界面。</p>','settings');

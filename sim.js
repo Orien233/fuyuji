@@ -441,15 +441,15 @@ function produce(t,crew){
   else t.stock[k]=min(t.stock[k],max(180,t.pop*9))
  }
 }
-function connect(a,b){
- let sea=m.zone[cell(a)]!=m.zone[cell(b)],road=path(m,cell(a),cell(b),sea,N);if(!road)return;
+function connect(a,b,existing){
+ let sea=m.zone[cell(a)]!=m.zone[cell(b)],road=existing||path(m,cell(a),cell(b),sea,N);if(!road)return;
  let mode=sea?'航线':'小径';
  s.routes.push({a:a.id,b:b.id,mode,road:[cell(a),...road],sea,flow:0});settleRoad(s.routes.at(-1));log(a.name+' 与 '+b.name+' 开辟'+mode,a,'往来',true)
 }
 
 function drive51(t){
  let n=nation(t),stress=units(t)/max(50,t.capacity||0);
- return clamp(.18+t.open*.26+t.order*.26+min(1,stress)*.18+(t.strife?.1:0)+R(t,41)*.012+F51(t,0)*.02+(n.form=='帝国'?.12:0)+(t.poll>35?.09:0)-(n.approval<.42?.18:0)-(is51(t,1)?.55:0)+(is51(t,4)?.2:0),.1,1)
+ return clamp(.18+(inherited(t,7)?.08:0)+t.open*.26+t.order*.26+min(1,stress)*.18+(t.strife?.1:0)+R(t,41)*.012+F51(t,0)*.02+(n.form=='帝国'?.12:0)+(t.poll>35?.09:0)-(n.approval<.42?.18:0)-(is51(t,1)?.55:0)+(is51(t,4)?.2:0),.1,1)
 }
 function budget51(){
  let q=Math.log2(max(12,total5()));
@@ -457,7 +457,7 @@ function budget51(){
 }
 function aim51(t){
  let sea=bal(t,'船舶')>0&&t.lv[4]>=5&&rand()<.61+F51(t,2)*.04+(is51(t,6)?.22:0);
- let reach=100+t.lv[4]*15+R(t,41)*8+F51(t,0)*24+F51(t,12)*15+(is51(t,4)?330:0);
+ let reach=100+(inherited(t,12)?55:0)+(inherited(t,17)?125:0)+t.lv[4]*15+R(t,41)*8+F51(t,0)*24+F51(t,12)*15+(is51(t,4)?330:0);
  let best=-1,spot,water=false;
  let settled=new Set(s.towns.filter(u=>u.pop).map(u=>m.zone[cell(u)]));let islands=sea?m.islands.filter(l=>l.length>160&&m.zone[l[0]]!=m.zone[cell(t)]):[];
  for(let j=0;j<48;j++){
@@ -471,6 +471,32 @@ function aim51(t){
  }
  return {sea:water,target:spot}
 }
+const inherited=(t,i)=>!!t.customs?.includes(i)
+function civicYear(t){
+ const n=nation(t),war=t.war!=null,scarce=t.foodLevel<.55
+ t.customs??=[]
+ t.hoard??=0
+ t.hawk??=randCell(cell(t),s.seed+91)
+ t.greed??=randCell(cell(t),s.seed+94)
+ const law=inherited(t,16),assembly=inherited(t,19)
+ t.hawk=clamp(t.hawk*.975+.025*clamp(.29+(war?.42:0)+(scarce?.19:0)+t.unrest*.32+(1-t.open)*.24-(law?.15:0)-t.edu*.17))
+ t.greed=clamp(t.greed*.97+.03*clamp(.35+(n.inequality||0)*.6+(scarce?.23:0)+t.jobless*.42+(is51(t,0)?.24:0)-(law?.17:0)-(assembly?.09:0)))
+ t.unrest=clamp(t.unrest+max(0,t.greed-.52)*.057-(inherited(t,11)?.009:0)-(inherited(t,18)?t.jobless*.08:0))
+ if(inherited(t,6)){
+  if(t.foodLevel>1.5&&t.hoard<40&&withdraw(t,'口粮'))t.hoard++
+  if(scarce&&t.hoard){let grain=min(6,t.hoard);gain(t,'口粮',grain);t.hoard-=grain}
+ }
+ if(inherited(t,4))t.eco=clamp(t.eco+.012,0,1.2)
+ if(inherited(t,3))t.obs[5]+=1
+ if(inherited(t,1))t.species[1]=min(200,t.species[1]*1.02)
+ if(assembly)t.open=clamp(t.open+.003)
+ if(tday()-(t.lastRite??days(t.born))<24||war)return
+ let eligible=institutions.map((r,i)=>i).filter(i=>!inherited(t,i)&&(institutions[i][2]<0||inherited(t,institutions[i][2]))&&institutions[i][3](t))
+ if(!eligible.length)return
+ const i=pick(eligible),[name,d,,,effect]=institutions[i]
+ t.customs.push(i);t.lastRite=tday();t.xp[d]+=8
+ record(t,'制度',t.name+' · '+name,effect+'。'+(institutions[i][2]>=0?'沿袭'+institutions[institutions[i][2]][0]:'由居民共同约定'))
+}
 function init51(t){
  if(t.nx)return;
  t.nx=projects51.map(()=>0);t.fate=-1;t.chron=[];t.trial=0;t.ideals=[];t.pilot=-1;t.rupture=0;
@@ -480,8 +506,8 @@ function inclinations(t){
  let n=nation(t),priv=1-n.press,lib=t.open,industry=R(t,11)/15,law=R(t,30)/15;
  // Small local traditions persist, but education, inequality, conflict and resources can redirect choices.
  return [
- .65*priv+t.order*.4+(n.inequality||.22)*1.7+R(t,29)/24,
- industry*.64+t.order*.82+priv*.44+(t.clashes>2?.22:0),
+ (t.greed||0)*.7+.65*priv+t.order*.4+(n.inequality||.22)*1.7+R(t,29)/24,
+ (t.hawk||0)*.56+industry*.64+t.order*.82+priv*.44+(t.clashes>2?.22:0),
  n.press*.57+law*.48+lib*.7+t.edu*.25,
  (t.wood>150?.39:.1)+t.eco*.41+t.poll*.009+R(t,40)/20,
  (t.spaceport?.48:0)+R(t,42)/21+t.edu*.44,
@@ -489,7 +515,7 @@ function inclinations(t){
  (t.water>24?.98:-1)+R(t,17)/21,
  (t.contact>=3?1.18:-1)+R(t,44)/22,
  (n.members>=4?.6:0)+t.order*.74+drive51(t)*.55
- ].map((v,i)=>v+.91*randCell(cell(t)+193*i,s.seed^0xa13)+(t.ideals.includes(i)?.27:0))
+ ].map((v,i)=>v+.48*randCell(cell(t)+193*i,s.seed^0xa13)+(t.ideals.includes(i)?.1:0)+.38*sin(tday()/210+i*2+cell(t)))
 }
 function lab51(t,pop){
  init51(t);
@@ -507,8 +533,11 @@ function lab51(t,pop){
  }
  if(idx<0)return;
  let rate=(.5+t.edu+.045*F51(t,5)+.06*F51(t,13))*(t.war!=null?.6:1)*(is51(t,1)?.24:1);
- t.trial+=rate;
- if(t.trial<2.3+t.nx[idx]*.6)return;
+  // Each line of inquiry retains its own progress during a change of priorities.
+  t.trials??=projects51.map(()=>0)
+  t.trials[idx]+=rate; t.trial=t.trials[idx]
+  if(t.trial<2.3+t.nx[idx]*.65+max(0,t.nx[idx]-4)**2*.46)return;
+  t.trials[idx]=0
  t.trial=0;
  let z=projects51[idx],l=t.nx[idx]++,k=z.list[l],p=pick(pop);
  if(!s.tech[k]){
@@ -537,6 +566,9 @@ function resolve51(t,pop,id,why){
  }
  if(id==9){t.nx[4]=1;t.nx[5]=1;t.rupture=0}
  if(id==2&&prior==1){t.rupture=0;t.unrest=.12;t.nx[6]=max(t.nx[6],4)}
+ if(prior===8&&n.form==='铁人自治领'&&n.cap===t.id){
+   n.past.push(n.name);n.form='联邦';n.name=n.root+'联邦'
+ }
  t.fate=id;t.since=tday();t.wait51=0;t.pilot=-1;
  let f=turns51[id],e=record(t,'世界线',t.name+'　'+f.name,why+'。'+f.effect,null,t.chron.at(-1)?.e);
  t.chron.push({id,e,at:s.t,loss,evac});
@@ -553,19 +585,22 @@ function crossing51(t,pop){
   }
   return
  }
- if(f==8||f==9&&ago<720)return;
- if(t.grid&&l(4)>=5&&l(5)>=4&&f!==2){
+ if((f===8||f===9)&&ago<360)return;
+ if(t.grid&&l(4)>=5&&l(5)>=4&&(f!==2||t.unrest>.54)){
   let stress=.034+.008*(l(4)+l(5))+.084*t.unrest+.03*(f===0)-.02*l(6)-.01*l(9)-n.press*.045;
   t.rupture=clamp(t.rupture+stress);
   if(t.rupture>=1){resolve51(t,pop,1,'自主度 '+l(5)+'/8，合成劳工 '+l(4)+'/8，数权法学 '+l(6)+'/8，劳资谈判破裂');return}
  }else t.rupture=max(0,t.rupture-.04);
- if(!t.grid||t.lv[10]<10||t.census<1500||f>=0&&f!==9&&ago<900){t.pilot=-1;t.wait51=0;return}
+ if(!t.grid||t.lv[10]<10||t.census<1500||f>=0&&f!==9&&ago<480){t.pilot=-1;t.wait51=0;return}
  let gates=[l(7)>=5&&l(8)>=4,false,l(6)>=5&&l(9)>=4,l(10)>=5&&l(11)>=4,t.spaceport&&l(12)>=5,l(13)>=5&&l(8)>=4,t.water>24&&l(2)>=5&&l(11)>=4,t.contact>=3&&l(14)>=5,n.members>=4&&l(1)>=5&&l(0)>=4];
  let scores=inclinations(t),idx=-1;
- for(let j=0;j<gates.length;j++)if(gates[j]&&(idx<0||scores[j]>scores[idx]))idx=j;
+ for(let j=0;j<gates.length;j++)if((j===8?10:j)!==f&&gates[j]&&(idx<0||scores[j]>scores[idx]))idx=j;
  if(idx<0)return;
  let id=idx===8?10:idx;
- if(id===f||f>=0&&f!==9&&idx!==t.ideals[0]){t.pilot=-1;t.wait51=0;return}
+  const current=f===10?8:f
+  if(f>=0&&f!==8&&f!==9&&gates[current]&&scores[idx]<scores[current]-.12){
+   t.pilot=-1;t.wait51=0;return
+  }
  if(t.pilot!==id){t.pilot=id;t.wait51=0}
  if(++t.wait51>=6){
   let techs=schools51[idx].slice(0,2).map(i=>projects51[i].list[l(i)-1]).filter(Boolean);
@@ -620,7 +655,7 @@ function travel(){
   if(crew.length-crew2.length<12)continue;
   if(sea)withdraw(t,'船舶');let newTown=lost||found(target,crew2,t);let moving=floor(t.extra*.16);t.extra-=moving;newTown.extra+=moving;
   if(lost){if(nation(lost).end)lost.country=t.country;for(let p of crew2){p.town=lost.id;p.home=-1;rec(p,'修复了旧聚落 '+lost.name)}lost.pop=crew2.length}
-  if(!s.routes.some(r=>r.a==t.id&&r.b==newTown.id||r.b==t.id&&r.a==newTown.id))connect(t,newTown);
+  if(!s.routes.some(r=>r.a==t.id&&r.b==newTown.id||r.b==t.id&&r.a==newTown.id))connect(t,newTown,pathTo);
   for(let p of crew2){p.job=null;p.work=-1;p.home=-1;p.x=target.x;p.y=target.y;p.path=[];p.cursor=0}
   record(newTown,'迁徙',t.name+' 的移民抵达 '+newTown.name,(sea?'跨海':'陆路')+round(dist(t,newTown))+' 格，拓殖意愿 '+round(desire*100)+'%，迁出 '+(moving+crew2.length)+' 人');s.moves.push({road:[cell(t),...pathTo],a:t.id,b:newTown.id,when:s.t,arrive:s.t+min(D*2,pathTo.length),sea,mode:sea?'航线':'小径'});
   log(t.name+' 的 '+crew2.length+' 人'+(sea?'渡海':'远行')+(lost?'重返 ':'建立 ')+newTown.name,newTown,'迁徙',true);
@@ -792,7 +827,7 @@ function founding(t,from){
  let title=dial==0?root+(['津','岭','邑','谷'][['河港','山城','田乡','林谷'].indexOf(t.type)]||'乡'):root+pick(words('港 堡 谷 城 湾'));
  let base=title;for(let j=2;s.towns.some(q=>q!=t&&q.name==title);j++)title=base+j;
  Object.assign(t,{name:title,language:linked?n.root+'语':from&&from.dial==dial?from.language:root+'语',dial,country:n.id,sovereign:n.cap,craft:branches.map(()=>0),learning:0,extra:0,census:t.pop,children:0,elders:0,edu:.035,schooling:'家庭传授',none:1,irreverent:rand()<.27,minor:[],species:[36,72,8,36],budget:0,cityAge:0,aliases:[],income:1,jobless:0,drift:0,autonomy:linked?.24:0,colonial:!!(linked&&m.zone[cell(t)]!=m.zone[cell(from)]),militia:0,oldType:t.type,clashes:0});
- if(from){t.craft=from.craft.map(q=>max(0,q-floor(rand()*3)));t.edu=from.edu*.8}
+ if(from){t.customs=(from.customs||[]).filter(i=>institutions[i][2]<0);t.greed=from.greed;t.hawk=from.hawk;t.craft=from.craft.map(q=>max(0,q-floor(rand()*3)));t.edu=from.edu*.8}
  init51(t);
  if(from){t.mother=from.id;t.nx=from.nx.map(l=>l?max(0,l-(is51(from,5)?0:F51(from,13)>=4?1:2)):0);t.lastVoyage=round(dist(from,t))}
  t.favor=pick([0,1,2,3,4,5]);t.faith*=t.irreverent?.36:1;t.riteBase=t.faith;
@@ -801,7 +836,7 @@ function founding(t,from){
 }
 function academy(t,crew){
  let pts=t.learning+(1+.04*F51(t,8)+.035*F51(t,5)+.022*F51(t,13)+.025*F51(t,14)+(is51(t,7)?.26:0))*(1+R(t,24)*.035+R(t,26)*.021)*(1+t.edu*1.6)*(t.war?.6:1);
- if(pts<10){t.learning=pts;return}
+ if(pts<10+sum(t.craft)*.009){t.learning=pts;return}
  t.learning=0;let idx=-1,score=-1;
  for(let i=0;i<branches.length;i++){
  let l=t.craft[i];if(l>=branches[i].list.length||!gate(t,i,l))continue;
@@ -829,8 +864,8 @@ function society(t,pop){
  let power=t.grid?1.48+R(t,14)/16:1;
  let density=(1+F51(t,11)*.05+(is51(t,3)?.38:0))*Math.exp(.32*t.lv[1]+.245*t.lv[0]+.14*t.lv[3]+.125*t.lv[6])*(1+R(t,8)*.12)*power;
  let housing=(12+(t.beds||6)*.76)*Math.exp(.32*t.lv[1]+.22*t.lv[9]+.15*R(t,8))*power,
- water=(50+jobs*3)*Math.exp(.34*t.lv[5]+.29*R(t,20)+.08*t.lv[1])*(t.pipes?1.8:1),
- grain=(45+t.beds)*Math.exp(.35*t.lv[0]+.28*R(t,2)+.08*t.lv[8])*clamp(.52+t.eco,.52,1.5);
+ water=(inherited(t,8)?1.14:1)*(50+jobs*3)*Math.exp(.34*t.lv[5]+.29*R(t,20)+.08*t.lv[1])*(t.pipes?1.8:1),
+ grain=(inherited(t,0)?1.06:1)*(45+t.beds)*Math.exp(.35*t.lv[0]+.28*R(t,2)+.08*t.lv[8])*clamp(.52+t.eco,.52,1.5);
  t.capacity=max(32,round(min(housing,water,grain)*(1-t.jobless)));
  t.bottleneck=water<=min(housing,grain)?'供水':grain<housing?'粮食':'住宅';
  let served=clamp(.45+t.foodLevel*.26+R(t,2)*.02+(t.pipes?.08:0),.35,1.22);
@@ -873,7 +908,7 @@ function society(t,pop){
  if(t.none==1&&t.religion>=0&&rand()<.15){record(t,'世俗化',sect(t).name+' 在'+t.name+'失去最后一批信徒','代际变化与人口迁徙');t.religion=-1;t.faith*=.7}
  if(t.census>=500&&!t.aliases.length){t.aliases.push(t.name);t.name=t.name+'市';record(t,'更名',t.aliases[0]+' 升为 '+t.name,'人口增长，城市建制改变')}
  if(day%30==0&&t.census>200){
- t.activity=pick(words(t.war?'避难 安置':t.unrest>.45?'游行 罢工':'庆典 婚礼 集市 游行 祭典 追悼'));t.activityEnd=day+2
+ t.activity=pick(words(t.war!=null?'避难 安置':t.unrest>.45?(e<4?'请愿 迁居':'游行 罢工'):e<2?'收获宴 婚礼 赶集':e<5?'庆典 集市 庙会':'庆典 婚礼 音乐会'));t.activityEnd=day+2
  }
  if(t.grid&&R(t,19)>=7&&!t.airport&&t.census>3000)t.airport=landmark5(t,'机场');
  if(t.grid&&R(t,42)>=8&&!t.spaceport)t.spaceport=landmark5(t,'航天中心');
@@ -952,7 +987,7 @@ function diplomacy(a,b,r){
  let crowded=radius(a)+radius(b)>dist(a,b)+abs(m.e[cell(a)]-m.e[cell(b)])*.4,opposed=a.religion>=0&&b.religion>=0&&!a.hiddenFaith&&!b.hiddenFaith&&a.religion!=b.religion;
  r.disputed=crowded&&n!=o;
  if(r.war==null){
- if(rand()<.08+(R(a,35)+R(b,35))*.006){
+ if(rand()<.08+(inherited(a,10)||inherited(b,10)?.05:0)+(R(a,35)+R(b,35))*.006){
  let [t,v]=rand()<.5?[a,b]:[b,a],idx=floor(rand()*branches.length);
  if(t.craft[idx]>v.craft[idx]&&gate(v,idx,v.craft[idx]))v.craft[idx]++;
  v.bilingual=t.language;
@@ -962,7 +997,7 @@ function diplomacy(a,b,r){
  r.union=r.pact&&min(R(a,33),R(b,33))>=9;
  if(r.union){a.poll*=.98;b.poll*=.98}
  let sanctions=(n.opinion[o.id]||0)<-.65||(o.opinion[n.id]||0)<-.65;
- r.tension=clamp((r.tension||0)+(crowded?.046+.017*max(drive51(a),drive51(b)):0)+(opposed?.018:0)+(a.unrest+b.unrest)*.054+rand()*.045+(sanctions?.034:0)-.035-(r.pact?.022:0)-(n.press+o.press)*.007);
+ r.tension=clamp((r.tension||0)+(crowded?.046+.017*max(drive51(a),drive51(b)):0)+(opposed?.018:0)+(a.unrest+b.unrest)*.054+rand()*.045+(sanctions?.034:0)-.049+((a.hawk??.4)+(b.hawk??.4)-.8)*.048+(sanctions?((a.greed||0)+(b.greed||0))*.012:0)-(inherited(a,2)&&inherited(b,2)?.004:0)-(r.pact?.022:0)-(n.press+o.press)*.007);
  if(r.truce>s.t||a.war!=null||b.war!=null||r.tension<.82||min(a.pop,b.pop)<9)return sanctions;
  if(units(a)*drive51(a)<units(b)*drive51(b)){let c=a;a=b;b=c}
  r.deaths=0;r.war=record(a,opposed?'宗教战争':'领土冲突',nation(a).name+' 与 '+nation(b).name+' 交战',crowded?'两地的边疆发生重叠':opposed?'信仰与地方治理冲突':'长期供给与外交争议');
@@ -1048,7 +1083,7 @@ function research(t,crew){
    if(score>top){d=i;top=score}
   }
   if(d<0)break;
-  let l=level(t,d),goal=round(10+l*2.2+l*l*.55);
+  let l=level(t,d),goal=round(10+l*2.2+l*l*.55+max(0,l-8)**2*.95);
   P.push({d,l,goal,progress:0,phase:0,began:s.t,leader:-1,why:d>=12?'来自'+bio[t.biome]+'的观察与学者兴趣':t.expertise.includes(d)?'本地专长与产业需求':'居民实践与生活需求'})
  }
  t.slots=slots;
@@ -1067,6 +1102,9 @@ function research(t,crew){
   let practice=science?min(.34,t.obs[j]*.024):min(.32,t.xp[j]*.024);
   let rate=t.schoolSupport*(.46+expert.tr[0]*.26+practice+(expert.role==j?.12:0)+(library?.08:0))*scienceBias*funding;
   if(l>=6&&crew.length<8)rate*=.54;
+  if(d===2&&inherited(t,5)||d===1&&inherited(t,9)||science&&inherited(t,13)||d===1&&inherited(t,14))rate*=1.09
+  if(l>=8&&!t.expertise.includes(d))rate*=.92
+  if(d===7&&inherited(t,19))rate*=1.08
   if(l>=8)rate*=l>=12?.68:.84;
   if(l>=7&&t.gravity&&[3,9,16].includes(d))rate*=1.12;
   if(strict&&empirical&&t.rule==forms4[1]&&rand()<.09){r.pause='教团否决公开验证';continue}
@@ -1105,7 +1143,7 @@ function research(t,crew){
  if(tday()%12==0){
   for(let d=0;d<26;d++){
    let l=level(t,d);if(l<2||t.books[d]>=l||P.some(r=>r.d==d))continue;
-   if((crew.length<5||t.war||!school&&t.unrest>.4)&&rand()<.075&&!crew.some(p=>(d<12?p.skills[d]:p.theories[d-12])>=l)){
+   if((crew.length<5||t.war||!school&&t.unrest>.4)&&rand()<(inherited(t,13)?.04:.075)&&!crew.some(p=>(d<12?p.skills[d]:p.theories[d-12])>=l)){
     if(d<12)t.lv[d]--;else t.arts[d-12]--;if(d==15&&l==7)t.gravity=false;
     record(t,'失传',t.name+' 失去「'+techName(d,l-1)+'」','没有找到懂得这门技艺的传人或完整抄本')
    }
@@ -1153,6 +1191,16 @@ function encounter(t,kind,index){
   if(!kind&&index==1)return burn(t,h)
  }
  let p=pick(regions[t.id]),name=(kind==9?rareTypes:dramas[kind])[index],where=freeSpot(t,13),effect='',mark='自然';
+ // Match the event to the infrastructure, season and institutions on site.
+ const eNow=era(t)
+ if(kind===7&&[0,3].includes(index)&&!s.routes.some(r=>r.sea&&(r.a===t.id||r.b===t.id)))return
+ if(kind===7&&[4,6].includes(index)&&eNow<3||kind===5&&index===10&&t.season!==1)return
+ if(kind===3&&t.religion<0&&[2,5,9,11].includes(index))return
+ if(kind===6){
+  if(eNow<2)name=words('分粮争议 首领推举 采集地争执 家族不和 存粮失窃 牧场纠纷 分工不均 狩猎争端 谣言四起 水源争夺 家庭出走 交换争议')[index]
+  if(eNow>=5)name=words('税率争议 选举争议 工会请愿 社区纠纷 仓储失窃 征地争议 官员贪腐 司法争议 谣言四起 财团游说 资本外流 工资拖欠')[index]
+ }
+ if(kind===7&&eNow>=5)name=words('港区拥堵 物流延误 供应链中断 货运事故 信贷危机 仓库起火 汇率震荡 市场萧条 行业抵制 外资撤离 物流枢纽受损 企业停产')[index]
  if(kind==9){t.anomaly=true;
   mark='天象';let a=index==0?'陨石':name;
   if(index==0){damage(t,38);gain(t,'铁矿',9);t.soil*=.85;s.sites.push({...where,name:'陨坑',town:t.id,t:s.t})}
@@ -1161,7 +1209,7 @@ function encounter(t,kind,index){
   if(religious){t.faith=clamp(t.faith+.18);p.values[0]=clamp(p.values[0]+.16);effect='人们在目击处祭祀，虔诚上升。'}
   if(rational){t.obs[4]+=19;t.obs[3]+=9;p.tr[0]=clamp(p.tr[0]+.07);t.open=clamp(t.open+.08);effect+='学者绘制星图，积累天文与落体证据。'}
   p.opinion=a+(religious?'是先祖的警告。':'的轨迹值得再算一遍。');rec(p,p.opinion)
- }else if(kind==0){damage(t,25+index*2);t.unrest+=.13;for(let q of regions[t.id])if(rand()<.34)q.hp-=rand()*23;t.eco*=.87;effect='房屋受损，居民受伤，土地需要休养'}
+ }else if(kind==0){damage(t,(25+index*2)*(index===0&&inherited(t,15)?.65:1));t.unrest+=.13;for(let q of regions[t.id])if(rand()<.34)q.hp-=rand()*23;t.eco*=.87;effect='房屋受损，居民受伤，土地需要休养'}
  else if(kind==1){gain(t,index%2?'鲜鱼':'浆果',t.pop+index);t.eco=clamp(t.eco+.16);effect='储备增加，生态恢复'}
  else if(kind==2){t.eco*=.62;t.soil*=.72;for(let k of foodSet)if(bal(t,k))withdraw(t,k,floor(bal(t,k)*.28));effect='庄稼减产，居民开始动用储粮'}
  else if(kind==3){t.faith=clamp(t.faith+.075);t.unrest+=index==9?.26:0;t.obs[12]+=6;mark='信仰';effect='信徒聚集，教义引发讨论'}
@@ -1294,7 +1342,7 @@ function runTown(t){
  if(!pop.length&&t.extra>0){let p=spawn(t,t.id%12);p.name=t.name+"民"+p.id;p.town=t.id;identity(p);pop.push(p);t.extra--;t.pop=1}if(!pop.length){if(!t.empty){t.empty=s.t;record(t,'衰落',t.name+' 沦为空城','最后一户人家已经离去');t.grid=t.lit=0;for(let b of all)b.on=false}
   if(tday()%12==0)for(let b of all)if((b.dur-=3)<0)b.state='废墟';return
  }
- if(t.empty){t.empty=0;record(t,'复兴',t.name+' 重燃炊烟','迁来的家庭重新利用旧城')}
+ if(t.empty){t.empty=0;record(t,'复兴',t.name+' 恢复定居','迁来的家庭重新利用旧城')}
  t.urban=!!(t.digital||t.lv[9]>=7||t.lv[0]>=8||t.urban&&t.lv[9]>=4);let memo=s.heat?null:calendarMemo?.[tday()]?.[cell(t)],c=memo?.[0]||climateAt(m,cell(t),s.seed,tday()),crew=pop.filter(p=>age(p)>=28&&!(p.strike>s.t));
  Object.assign(t,c);
  t.herd=sin(tday()*.14+t.y/43);
@@ -1305,7 +1353,7 @@ function runTown(t){
   produce(t,crew);
   for(let b of all)if(done(b)){
    b.dur-=.26-R(t,9)*.006+t.poll*.002;
-   if(b.dur<50&&crew.length&&withdraw(t,'木材')){b.dur+=36+R(t,10);b.notes.push([s.t,'更换梁木']);gain(t,'废料')}
+   if(b.dur<50&&crew.length&&withdraw(t,'木材')){b.dur+=36+R(t,10);b.notes.push([s.t,era(t)<4?'更换梁木':'检修结构']);gain(t,'废料')}
    if(b.dur<=0){b.state='废墟';s.ruins++;b.on=false}
   }
   let homes=all.filter(b=>done(b)&&isHome(b)),work=all.filter(b=>done(b)&&!isHome(b)),used={};
@@ -1326,10 +1374,10 @@ function runTown(t){
      b.state='废墟';b.notes.push([s.t,'建筑拆除']);gain(t,'废料',2);break}
    }
   if(tday()%12==0){
-   politics(t,crew);t.records.push([tday(),pop.length,food(t),floor(t.poll)]);if(t.records.length>120)t.records.shift()
+   politics(t,crew);civicYear(t);t.records.push([tday(),pop.length,food(t),floor(t.poll)]);if(t.records.length>120)t.records.shift()
   }
   if(t.pop>6&&rand()<.077+t.unrest*.15)dispute(pick(pop),s.people[t.leader],t.poll>40?'污染':food(t)<pop.length?'分配':t.beds<pop.length?'土地':'利益',t);
-  let e=era(t);if(e!=t.era){if(e>=4&&e>t.era)record(t,'变迁',t.name+' · '+ages4[e]+'风貌','本地设施与学术发展改变了城市');t.era=e}
+  let e=era(t);if(e!=t.era){if(e>(t.era||0))record(t,'变迁',t.name+' · '+ages4[e]+'风貌','本地设施与学术发展改变了城市');t.era=e}
   if(t.grid&&!s.firstPower)s.firstPower=tday();
   if(!s.firstIndustry&&t.lv[9]>=8)s.firstIndustry=tday();
   t.digital=!!t.grid&&t.lv[10]>=13&&work.some(b=>b.on&&plans[b.type].d==10&&plans[b.type].l>=10)&&homes.some(b=>b.type>=5);
@@ -1371,13 +1419,14 @@ function dawn(){
 function dusk(){
  for(let p of active)finish(p);
  for(let t of s.towns){
-  if(!t.pop||t.foodLevel<1||rand()>.285||!withdraw(t,'木材'))continue;
-  let h=homeList(t).find(b=>done(b)&&isHome(b));if(!h){gain(t,'木材');continue}
-  h.fire=s.t+16;let p=pick(regions[t.id]);if(!p)continue;
+  let period=era(t),gather=['围炉','乡宴','市集聚餐','街坊长桌宴','工友聚餐','社区晚餐','邻里夜市','轨道连线晚宴'][period]
+  if(!t.pop||t.foodLevel<1||t.war!=null||rand()>.13)continue;
+  let h=homeList(t).find(b=>done(b)&&isHome(b));if(!h||period===0&&!withdraw(t,'木材'))continue
+  if(period===0)h.fire=s.t+16;let p=pick(regions[t.id]);if(!p)continue;
   let n=0;for(let q of regions[t.id])if(q!=p&&n<4&&dist(p,q)<16&&meal(t)){
-   q.hunger=min(100,q.hunger+25);if(!p.issue||q.issue!=p.issue)pair(p,q,4,'围炉');n++
+   q.hunger=min(100,q.hunger+25);if(!p.issue||q.issue!=p.issue)pair(p,q,4,gather);n++
   }
-  if(n){log(p.name+' 邀 '+n+' 人围炉',p,'围炉');s.stats.feast++;voice(p,'feast')}
+  if(n){rec(p,'与 '+n+' 位邻居参加'+gather);s.stats.feast++;voice(p,'feast')}
  }
 }
 function advance(n){
