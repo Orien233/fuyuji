@@ -1,7 +1,7 @@
 const fs=require('fs'),assert=require('assert/strict')
 global.importScripts=global.postMessage=()=>{}
 const code=['common.js','stories.js','society.js','sim.js'].filter(f=>fs.existsSync(f)).map(f=>fs.readFileSync(f,'utf8')).join('\n')
-eval(code+'\n('+run.toString()+')()')
+new Function('assert',code+'\n('+run.toString()+')()')(assert)
 function run(){
  const [first,last,daysToRun]=process.argv.slice(2).map(Number)
  for(let seed=first;seed<=last;seed++){

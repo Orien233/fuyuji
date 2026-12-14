@@ -1231,6 +1231,12 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
    h+='<details><summary>代表居民的生计</summary>'+Object.entries(z.classes).map(([k,v])=>line(k,v+' 人')).join('')+'</details>'
    if(z.last!=null)h+=item('沿着地方纪事回看',z.thread?'发展中':'已记述','story',z.last)
   }
+  if(q.city?.voices){
+   const labels=words('共济 自决 重商 尚武 守成 平权 排外 享乐 护林 崇技'),z=q.city
+   h+=title(z.council)+line(labels[z.party]+'派',who(z.speaker))+chips(z.focus.map(fieldName))
+   h+=line('寻租程度',pc(z.corruption))+line('知识交流',z.blocked?'技术封锁':'开放')
+   h+='<details><summary>十派影响力</summary>'+z.voices.map((k,i)=>line(labels[i],pc(k))+meter(k*100)).join('')+'</details>'
+  }
   h+=title('社会风气')+grid([['好战',pc(q.hawk??0)],['贪婪',pc(q.greed??0)],['义仓',q.hoard||0]])+muted('战争与饥荒推高好战倾向，贫富差距助长贪婪。议事、教育和法庭可以缓解。')
   h+='<details><summary>地方制度 · '+(q.customs?.length||0)+'</summary>'+(q.customs||[]).map(i=>line(riteInfo[i][0],riteInfo[i][1])).join('')+'</details>'
   h+=item('地方世界线',ending51(q)?.name||'扩张意愿 '+pc(v.towns[id].ambition),'local51',id);if(q.records.length>1){let rows=q.records.slice(-45);h+='<div class="row" style="height:54px;gap:3px;align-items:end">'+rows.map(row=>'<i style="background:#85e4be;border-radius:2px;flex:1;height:'+max(2,50*row[1]/max(...rows.map(z=>z[1])))+'px"></i>').join('')+'</div>'+muted('人口变化　每年记录一次')}
@@ -1715,7 +1721,7 @@ function sheet5(id){
 sheet5('dialog');sheet5('detail');
 
 function settings(){
- show('世界与存档','<div class="spread">'+muted('浮屿纪 6.2　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
+ show('世界与存档','<div class="spread">'+muted('浮屿纪 6.3　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
  [['labels','居民姓名'],['fx','天气、飞鸟与对话气泡'],['autoSave','自动保存与离线补算']].map(([k,n],i)=>'<label class="item">'+n+'<input id="'+k+'" type="checkbox" '+([labels,fx,autoSave][i]?'checked':'')+'></label>').join('')+
  title('新世界')+'<label class="item">轻量地图　12,288 × 8,064<input type="checkbox" id="lite" '+((localRead('isle50:lite')??((navigator.deviceMemory||8)<=2))?'checked':'')+'></label>'+'<div class="row"><input type="number" min="1" id="seed" aria-label="世界种子" value="'+seed+'">'+btn('随机','dice')+btn('开启世界','new',0,'action primary')+'</div><p>保留原种子可以重演开局。开启新世界前，请保存想保留的进度。</p>'+
  title('存档')+'<div class="row">'+btn('保存副本','copy')+btn('导出','export')+btn('导入','import')+'</div><div id="saves"></div>'+title('观察方式')+'<p>拖动平移，滚轮或双指缩放。点击居民看决策与对话，点击建筑看生产与沿革。点左上角的数字查看居民、聚落和知识。点击日期快速推演，点缩略图跳转，空格暂停，H 隐藏界面。</p>','settings');

@@ -1004,7 +1004,7 @@ function diplomacy(a,b,r){
  if(r.war==null){
  if(rand()<.08+(inherited(a,10)||inherited(b,10)?.05:0)+(R(a,35)+R(b,35))*.006){
  let [t,v]=rand()<.5?[a,b]:[b,a],idx=floor(rand()*branches.length);
- if(t.craft[idx]>v.craft[idx]&&gate(v,idx,v.craft[idx]))v.craft[idx]++;
+ if(!t.city?.blocked&&!v.city?.blocked&&t.craft[idx]>v.craft[idx]&&gate(v,idx,v.craft[idx]))v.craft[idx]++;
  v.bilingual=t.language;
  if(opposed&&v.open>.54&&rand()<.03){let old=sect(v);creed(v,regions[v.id][0],v.religion);sect(v).inspired=t.religion;record(v,'融合',sect(v).name+' 博采两家',old.name+' 和 '+sect(t).name+' 的信众长期往来')}
  }
@@ -1096,8 +1096,10 @@ function research(t,crew){
    if(i==3&&l>=9&&(t.arts[3]<7||t.lv[9]<5))continue;
    if(i==10&&l>=11&&(t.lv[3]<10||t.arts[10]<6))continue;
    if(i==1&&l>=9&&(t.lv[2]<8||t.lv[9]<6))continue;
+   if(l>=11&&i===10&&(t.arts[1]<7||t.arts[10]<7))continue
+   if(l>=10&&i===6&&(t.arts[6]<6||t.arts[9]<4))continue
    let need=(!a&&[0,1,2,5,7].includes(i)&&l<3?4:0)+(i==7||i==13||i==15?1.72:0)+(a?min(2,t.obs[i-12]*.08):min(1,t.xp[i]*.04));
-   let score=(rand()*2.8+need+(!a&&t.expertise.includes(i)||a&&t.schoolOf==i-12?1.6:0)+(!a&&[1,2,3,9].includes(i)?1:0))/(1+l*.29);
+   let score=(rand()*2.8+(t.city?.focus?.includes(i)?.86:0)+(t.drought>.1&&(i===5||i===0)?.9:0)+(t.war!=null&&(i===1||i===6)?.65:0)+need+(!a&&t.expertise.includes(i)||a&&t.schoolOf==i-12?1.6:0)+(!a&&[1,2,3,9].includes(i)?1:0))/(1+l*.29);
    if(score>top){d=i;top=score}
   }
   if(d<0)break;
@@ -1118,7 +1120,7 @@ function research(t,crew){
   if(priest?.branch==1&&[7,13,16,19,24].includes(d))scienceBias*=1.55;
   let funding=.53+t.open*.39+t.arts[12]*.012+bonus(t,12)*.24+min(.26,school*.042)+(free?.38:0)+(t.rule==forms4[5]?.19:0);
   let practice=science?min(.34,t.obs[j]*.024):min(.32,t.xp[j]*.024);
-  let rate=t.schoolSupport*(.46+expert.tr[0]*.26+practice+(expert.role==j?.12:0)+(library?.08:0))*scienceBias*funding;
+  let rate=(t.city?.focus?.includes(d)?1.18:.97)*(t.city?.blocked&&science?.82:1)*t.schoolSupport*(.46+expert.tr[0]*.26+practice+(expert.role==j?.12:0)+(library?.08:0))*scienceBias*funding;
   if(l>=6&&crew.length<8)rate*=.54;
   if(d===2&&inherited(t,5)||d===1&&inherited(t,9)||science&&inherited(t,13)||d===1&&inherited(t,14))rate*=1.09
   if(l>=8&&!t.expertise.includes(d))rate*=.92
@@ -1493,7 +1495,7 @@ let reported=-1,knownCount=-1,routeN=0,lastPhase=-1,viewMode=0,watch=null,replic
 function publish(full=false,stopAt){
  let changed=full||lastPhase!==floor((s.t-12)/24);lastPhase=floor((s.t-12)/24);
  let overview={stopAt,seed:s.seed,t:s.t,weather:s.weather,event:s.event,stats:s.stats,log:s.log.slice(0,7),count:total5(),samples:active.length,heat:s.heat,fallen:s.fallen,grief:s.grief,discovered:Object.keys(s.tech).length,
-  people:active.map(projectedPerson),legacy:s.legacy,lastStory:s.archive.at(-1),
+  people:active.map(projectedPerson),legacy:s.legacy,recentScore:s.archive.slice(-10).filter(e=>['星海','复兴','衰落','革命','世界线','丰收','改制'].includes(e.tag)).map(e=>[e.id,e.tag]),lastStory:s.archive.at(-1),
   sounds:audio.slice(-18),moves:s.moves,cargo:s.cargo,issues:s.issues.filter(v=>!v.end),
   follow:focus>=0?s.people[focus]:null};
  if(focus>=0&&s.people.length!=knownCount){

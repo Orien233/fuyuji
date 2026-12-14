@@ -1,5 +1,5 @@
 // Annual simulation, once per 12 game days. All choices use the world's RNG.
-const availableGroups = [0,1,5,6]
+const availableGroups = [0,1,2,3,5,6]
 const sections=words('乡土 生计 发明 思潮 列国 人物 生态')
 const taleIndex=Array.from({length:8},(_,e)=>tales.filter(b=>b.min<=e&&e<=b.max&&availableGroups.includes(b.g)))
 function qualifies(t,b){
@@ -75,9 +75,13 @@ function urbanYear(t){
  const n=nation(t),e=era(t),crew=regions[t.id],day=tday()
  if(!crew.length)return
  const city=t.city??={need:0,seen:[],next:days(t.born)+24+12*(t.id%5)}
+ // New colonies are sometimes founded between production and the census.
+ if(!Number.isFinite(city.need))city.need=0
+ if(!Number.isFinite(t.unrest))t.unrest=0
+ for(const k of ['hawk','greed'])if(!Number.isFinite(t[k]))t[k]=.4
  const work=homeList(t).filter(b=>b.on&&done(b))
  const market=t.links+(t.services.市||0),mills=work.filter(b=>plans[b.type].form==='厂').length
- const crowd=clamp(units(t)/max(1,t.capacity),0,2)
+ const crowd=clamp(units(t)/max(1,t.capacity||32),0,2)
  const guild=e>=2&&market>0,union=e>=4&&(t.services.政||t.edu>.4),bank=R(t,29)>4
  city.org=[e<2?'宗族':'乡社',guild?'行会':'',union?'工会':'',bank?'银行':'',e>=4&&mills?'企业':'',t.open>.55&&t.foodLevel>1?'合作社':''].filter(Boolean)
  city.land=clamp(.22+crowd*.39+market*.055+t.edu*.18-t.jobless*.45, .1,2)
@@ -110,5 +114,65 @@ function urbanYear(t){
  chronicle(t)
 }
 function annual(){
- for(const t of s.towns)if(t.pop)urbanYear(t)
+ for(const t of s.towns)if(t.pop&&regions[t.id].length){urbanYear(t);thoughtYear(t)}
+ ideaFlows()
+}
+// Institutions and schools change on the annual clock. An active project keeps its sunk work.
+const movements=words('共济 自决 重商 尚武 守成 平权 排外 享乐 护林 崇技')
+const disciplines=[[0,5,6,12],[7,11,19,23],[4,8,10,20],[1,2,3,9],[7,19,24,25],[6,7,11,23],[1,2,4,11],[6,8,19,25],[0,5,12,17],[3,9,10,15]]
+function thoughtYear(t){
+ let n=nation(t),z=t.city,e=era(t),crew=regions[t.id],day=tday()
+ const voices=z.voices??=movements.map((_,i)=>randCell(cell(t)+i*37,s.seed))
+ const prior=z.party
+ const pressures=[1-z.need,t.open,.2+t.links*.12+t.greed*.4,t.hawk+(t.war!=null?.4:0),t.faith,
+  (n.inequality||0)+t.edu*.4,1-t.open+t.unrest*.35,t.art*(1-t.jobless),1-t.eco+t.poll/72,.2+t.edu*.6+(t.grid?.2:0)]
+ let source=crew.find(p=>p.degree&&p.town===t.id)||crew[0]
+ for(let i=0;i<10;i++)voices[i]=clamp(.92*voices[i]+.08*clamp(pressures[i]||0)+(source.id%10===i?.009:0))
+ const weight=voices.map((v,i)=>v+(i===prior?.044:0))
+ const lead=weight.indexOf(max(...weight))
+ if(prior==null||day%60===0||t.unrest>.65){
+  z.party=lead;z.focus=disciplines[lead];z.speaker=source.id
+  z.corruption=clamp((z.corruption||0)*.78+t.greed*.16+(1-n.press)*.09-t.edu*.08)
+  const parliament=e>=3&&t.edu>.25&&n.press>.4
+  z.council=parliament?'地方议会':e<2?'长老会':'地方议事会'
+  if(prior!=null&&lead!==prior){
+   let change=t.unrest>.65?(t.hawk>.56?'政变':'革命'):parliament?'选举':'改议'
+   const radical=change==='政变'||change==='革命'
+   if(radical){t.unrest*=.54;t.order=clamp(t.order-.09);t.rule=forms4[change==='政变'?2:4]}
+   record(t,change,t.name+' · '+movements[lead]+'派主导'+z.council,movements[prior]+'派失势，新的资助方向为'+z.focus.map(fieldName).join('、'),source)
+  }
+ }
+ const i=z.party
+ if(i===0||i===5){t.greed=clamp(t.greed-.012);t.unrest=clamp(t.unrest-.012)}
+ if(i===3)t.hawk=clamp(t.hawk+.011)
+ if(i===8)t.eco=clamp(t.eco+.012,.16,1.2)
+ if(i===1||i===6)t.open=clamp(t.open+(i===1?.01:-.01))
+ if(i===7)t.art=clamp(t.art+.01)
+ if(i===2||i===9)t.learning+=.45
+ z.blocked=i===6||n.press<.18&&t.unrest>.45
+ if(z.corruption>.48){t.unrest=clamp(t.unrest+.018);t.learning=max(0,t.learning-.4)}
+}
+function ideaFlows(){
+ for(let r of s.routes){
+  let a=s.towns[r.a],b=s.towns[r.b]
+  if(!a.pop||!b.pop||!a.city?.voices||!b.city?.voices||r.war!=null||r.suspend>s.t)continue
+  for(let [u,v] of [[a,b],[b,a]]){
+   let z=u.city,w=v.city
+   if(z.blocked)continue
+   const i=w.party
+   z.voices[i]+=max(0,w.voices[i]-z.voices[i])*(r.pact?.09:.035)
+   if(w.blocked)continue
+   const d=pick(w.focus)
+   if(level(v,d)>level(u,d)){
+    if(d<12)u.xp[d]+=.75;else u.obs[d-12]+=.75
+    if(v.unrest>.49&&v.pop>16&&u.pop<28&&u.edu>v.edu&&rand()<.12){
+     let migrant=regions[v.id].find(p=>p.degree&&p.id!==v.leader&&!v.soldiers?.includes(p.id))
+     if(migrant){
+      relocate(migrant,u);migrant.x=u.x;migrant.y=u.y;migrant.job=null;migrant.path=[]
+      record(u,'学术',migrant.name+' 携手稿来到'+u.name,v.name+' 的动荡促成学者迁居',migrant)
+     }
+    }
+   }
+  }
+ }
 }

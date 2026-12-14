@@ -46,6 +46,8 @@ function audioWorld(){
  bed(15,'lowpass',590,.42,.3,.71)
  bed(18,'bandpass',216,1.1,.16,.68)
  let nextWild=0,nextThunder=0
+ let scoreQueue=[],highId=-1,theme='',themeEnd=0,blend=0
+ const modes=[[0,3,5,7,10],[0,2,5,7,9],[0,2,4,7,9],[0,3,7,8,10],[0,2,3,7,9],[0,4,7,9,11],[0,2,6,7,11],[0,4,6,9,11]]
  let lastGrief=null,until=-1,nextScene=0,bar=0,scoreName='群岛'
  let sorrow=0,nextStep=0,nextBiome=0,nextTown=0,heardEvent=-1,nextFire=0,nextNote=0,nextBird=0,nextDrop=0,nextAction=0,nextRare=0,nextTone=0,lastKind='',lastAt=0,latest='';
  function voice(bus,x,time,level,rise,len,wet){
@@ -176,6 +178,14 @@ function audioWorld(){
    }
   }
   // Preserve missed transitions at high simulation speeds, measured on the audio clock.
+  for(const [id,tag] of v.recentScore||[])if(id>highId){
+   highId=id
+   if(!scoreQueue.includes(tag))scoreQueue.push(tag)
+  }
+  if(t>themeEnd&&t>until){
+   theme=scoreQueue.shift()||''
+   themeEnd=t+(theme?19:1)
+  }
   if(v.grief>=0 && (lastGrief===null?tick-v.grief<12*D:lastGrief!==v.grief)){
    if(t>until){nextNote=t+.2;bar=0}
    until=t+38
@@ -184,7 +194,9 @@ function audioWorld(){
   sorrow+=((t<until?1:0)-sorrow)*(t<until?.15:.04)
   const town=nearest(focus,v.towns,u=>u.pop,65)
   const age=era(town)
-  scoreName=sorrow>.35?'挽歌 · 暮渡':night>.6?'星眠':age>=5?'流光':age>=2?'长街':'初岸'
+  const mood=theme||((town?.sentiment??.6)<.32?'衰落':town?.pop>10000?'繁荣':'')
+  scoreName=sorrow>.35?'挽歌 · 暮渡':mood||['初岸','陶歌','铜铃','回廊','机杼','流光','星网','远航'][age]
+  blend+=((mood==='衰落'||mood==='革命'?.6:0)-blend)*.04
   if(t>nextScene&&run&&!modal&&!sleepMode){
    nextScene=t+4+rand()*4
    if(town){
@@ -205,13 +217,29 @@ function audioWorld(){
    if(selected.walk||interior)grain(22,t,rand()*.25-.125,interior?330:175,1.3,interior?.016:.05,.02,.14)
   }
   if(t>nextNote){
-   let seq=sorrow>.35?[146.83,174.61,220,196,174.61,146.83,130.81,110]:
-     age>=5?[220,277.18,329.63,415.3,493.88,415.3,329.63,277.18]:
-     age>=2?[196,293.66,329.63,392,440,392,329.63,293.66]:[261.63,329.63,392,440,523.25,392,329.63,293.66]
-   let f=seq[bar%8]*(night>.6&&sorrow<.35?.5:1)
-   if(bar%4===0)tone(3,t,0,seq[0]/2,seq[0]/2,.029,1.2,8)
-   if(bar%3===1)bell(3,t+.83,-.24,f*1.5,.012,4.2)
-   bell(3,t+.01,rand()*.7-.35,f,.038,4.7+sorrow);bar++;nextNote=t+1.95+rand()*1.32+1.6*sorrow+(sleepMode?2:0)
+   // Keep the seed motif across eras, let the current harmony decay under the next phrase.
+   const root=146.83*2**(floor(randCell(town?.country||0,seed)*5)/12)
+   const motif=randCell(bar%8+(town?.country||0)*13,seed)
+   const mode=modes[age],degree=(floor(motif*5)+(bar%16>=8?2:0))%5
+   const f=root*2**(mode[degree]/12)*(night>.7?1:1.5)
+   const dusk=max(blend,sorrow)
+   const lament=[146.83,174.61,220,196,174.61,146.83,130.81,110][bar%8]
+   if(bar%4===0){
+    const base=dusk>.35?110:root*(bar%8===0?1:.75)
+    tone(3,t,-.2,base,base*.999,.024,1.4,10)
+    tone(3,t+.2,.2,base*1.5,base*1.499,.012,1.6,9)
+   }
+   if(dusk<.98)bell(3,t+.01,-.14,f,.033*(1-dusk),3.3+age*.29)
+   if(dusk>.03)bell(3,t+.1,.12,lament,.038*dusk,5.6)
+   if(age>=2&&bar%3===0)tone(3,t+.54,.29,f*2,f*2.002,.004*(1-dusk),.26,3)
+   if(mood==='星海'||mood==='复兴'||mood==='繁荣')bell(3,t+.92,.35,f*1.5,.011*(1-dusk),4)
+   bar++;nextNote=t+2.3+motif+1.6*dusk+(sleepMode?2.2:0)
+
+
+
+
+
+
   }
   if(t>nextFire){
    nextFire=t+.54+rand()*1.42;
@@ -239,7 +267,7 @@ function audioWorld(){
   }
   if($('heard'))$('heard').textContent=scoreName+' · '+weather+'　'+(latest&&t-lastAt<3?latest:rain?'柔雨':stream>.6?'溪水':surf>.35?'潮声':'林风')
  }
- return {a,master,refresh,channels,sends,action,update,reset(){until=-1;lastGrief=null;sorrow=bar=nextNote=0;nextAction=nextRare=nextTown=0;heardEvent=-1;lastKind=latest=''}}
+ return {a,master,refresh,channels,sends,action,update,reset(){scoreQueue=[];highId=-1;blend=themeEnd=0;theme='';until=-1;lastGrief=null;sorrow=bar=nextNote=0;nextAction=nextRare=nextTown=0;heardEvent=-1;lastKind=latest=''}}
 }
 function hear(k,p){if(playing&&studio)studio.action(k,p)}
 let audioPark=false,musicBed=null,newsAudio=false;
