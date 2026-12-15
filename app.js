@@ -1195,7 +1195,9 @@ let lastInspect=0;function inspect(){lastInspect=performance.now();
  $('info').innerHTML=h
 }
 const short=t=>(days(t)+1)+'日 '+clock(t);
-function read(page,id=0){if(!v)return;modal='read';$('shade').hidden=false;msg('read',{page,id:+id,token:++readSeq})}
+function read(page,id=0){if(!v)return;
+ if(page==='knowledge'){page='atlas';id=-1}else if(page==='archive71')page='knowledge'
+ modal='read';$('shade').hidden=false;msg('read',{page,id:+id,token:++readSeq})}
 
 function pathsPanel51(data){
  let towns=data.towns.filter(u=>u.pop),seen=new Set(data.towns.flatMap(t=>t.chron.map(k=>k.id))),order=turns51.map((_,i)=>i),major=data.verdict;
@@ -1236,7 +1238,7 @@ function labPanel51(id,data){
 
 
 function report(page,id,data){
- if(page==='atlas')return showAtlas7(data,id)
+ if(page==='atlas')return showAtlas7(data,id<0?lastRegion:id,id<0)
  let a=data.people,t=data.towns,b=data.buildings,L=a.filter(p=>!p.dead),who=p=>data.names?.[p]||a[p]?.name||'佚名',where=i=>t[i]?.name||'荒野',h='',name='';
  let stat=data.stats;
 if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
@@ -1364,7 +1366,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   h+=title('使用')+(consumers.map(display).join('')||muted(foodSet.includes(goodsName)?'分食、聚餐或养育后代':'聚落服务、储备或交换'));
  }
  if(page=='knowledge'){
-  name='文明知识志';h=grid([['累计发现',Object.keys(data.tech).length+data.tally7],['建筑类型',new Set(b.map(z=>z.type)).size],['物资',Object.keys(data.goods).length]])+item('前沿工程',sum(projects51,z=>z.list.filter(k=>data.tech[k]).length)+' / 128','plab',-1);
+  name='传统课程与物资';h=grid([['累计发现',Object.keys(data.tech).length+data.tally7],['建筑类型',new Set(b.map(z=>z.type)).size],['物资',Object.keys(data.goods).length]])+item('前沿工程',sum(projects51,z=>z.list.filter(k=>data.tech[k]).length)+' / 128','plab',-1);
  h=item('知识图谱',names7.size+' 项知识 · '+goods7.size+' 项产物','atlas',v.towns[lastRegion]?.id||0)+h
   for(let i=0;i<12;i++){
    let n=tech[i].filter(j=>data.tech[j]).length;

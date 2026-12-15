@@ -327,6 +327,6 @@ function gear7(t){
 }
 function report7(t){
  const a=t.study7
- return {name:t.name,id:t.id,levels:[...t.lv,...t.arts,...t.craft,...t.nx],stock:Object.keys(t.stock).filter(k=>t.stock[k]>0),grid:t.grid,...a}
+ return {name:t.name,id:t.id,inventory71:t.stock,active71:t.projects.map(p=>levels7[p.d]?.[p.l]).filter(Number.isInteger),levels:[...t.lv,...t.arts,...t.craft,...t.nx],stock:Object.keys(t.stock).filter(k=>t.stock[k]>0),grid:t.grid,...a}
 }
 function progress7(towns){return {discoveries:Object.keys(s.first7||{}).length,products:towns.reduce((v,t)=>v+Object.keys(t.study7.lots).length,0),profiles:new Set(towns.map(t=>t.study7.focus.join())).size}}

@@ -1555,7 +1555,9 @@ let reported=-1,knownCount=-1,routeN=0,lastPhase=-1,viewMode=0,watch=null,replic
  function smallRead(page,id){
   if(page==='atlas'){
    const first={...s.first7}
-   for(const [k,o] of Object.entries(s.tech))if(names7.has(k))first[names7.get(k)]=[o.t,o.town]
+   for(const [k,o] of Object.entries(s.tech))if(names7.has(k))first[names7.get(k)]=[o.t,o.town,s.people[o.p]?.name]
+   for(const k of Object.keys(s.goods))if(goods7.has(k))first[goods7.get(k)]??=[0,-1]
+   for(const b of s.buildings)if(done(b))first[goods7.get(plans[b.type].name)]??=[0,b.town]
    return {items:s.towns.filter(t=>t.pop).map(report7),first}
   }
   let population=['residents','town','faith','building','family','issues'].includes(page);

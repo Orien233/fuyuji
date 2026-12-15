@@ -1,0 +1,34 @@
+#shade:has(#atlas7),#shade:has(#mixer71){background:linear-gradient(90deg,transparent 30%,#0a172949);backdrop-filter:none;justify-items:end;padding-right:15px}
+#dialog:has(#atlas7),#dialog:has(#mixer71){width:min(540px,96vw);height:94dvh;max-height:94dvh;overscroll-behavior:contain}
+:is(#atlas7,#mixer71) button{cursor:pointer}
+.bar71,.row71{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:8px 0}
+#dialog .bar71 button{flex:1;min-width:0;padding:8px 0;color:#d9d4e2;background:#363752;border:0;border-bottom:3px solid #555570}
+#dialog .bar71 .active71{color:#ffdda0;border-color:#ffca7a;background:#504156}
+#dialog .row71 select,#mixer71 select{background:#20273c;color:#f8dfb2;padding:6px 4px;max-width:42%;border:1px solid #68617a;margin:0}
+#atlas7 .row71 select{flex:1;min-width:0}
+#atlas7 #query7{margin:5px 0;width:100%;box-sizing:border-box}
+#dialog .line71{display:block;text-align:left;color:#ffedcf;font-size:14px;width:100%;background:none;padding:9px 0;border:0}
+.fig71{float:right;font-variant-numeric:tabular-nums;color:#9bdacc;font-size:12px}
+.meter71,.meter71 i{display:block;height:4px;background:#171a32;clear:both;margin-top:6px}
+.meter71 i{background:#7ec8ba}
+.sub71{padding-left:12px;border-left:1px solid #73668a}
+#dialog .sub71 .line71{color:#d7d9e1;font-size:13px}
+#dialog .sub71 .meter71 i{background:#d0a364}
+#dialog #list7 .item{width:100%;text-align:left;font-size:13px}
+#dialog #list7 .item small{max-width:53%;text-align:right}
+#viewport71{overflow:auto;max-height:35vh;background:#191e34;margin-top:10px}
+#dialog .branch71{position:absolute;width:120px;height:38px;font-size:12px;line-height:15px;padding:1px;overflow:hidden;background:#292943;border:1px solid #76678c;color:#ebdaca}
+#dialog .known71{color:#98dcc6}
+#dialog .busy71{color:#ffcc78}
+#dialog .import71{color:#b7b3ff}
+#dialog .current71{outline:2px solid #ffd986;outline-offset:-2px;color:#ffdb9c;background:#4d3949}
+#atlas7 summary,#mixer71 summary{cursor:pointer}
+@media(max-width:760px){
+ #shade:has(#atlas7),#shade:has(#mixer71){padding-right:0;justify-items:center}
+ #dialog:has(#atlas7),#dialog:has(#mixer71){width:calc(100vw - 22px);max-height:70dvh}
+ #dialog[data-snap="0"]:is(:has(#atlas7),:has(#mixer71)){max-height:28dvh}
+ #dialog[data-snap="2"]:is(:has(#atlas7),:has(#mixer71)){max-height:90dvh}
+ #atlas7 .sub71{padding-left:6px}
+ #dialog .line71{font-size:13px}
+ .fig71{font-size:11px}
+}
