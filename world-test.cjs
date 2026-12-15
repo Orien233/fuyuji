@@ -3,6 +3,15 @@ const fs=require('fs'), assert=require('node:assert/strict')
 global.importScripts=global.postMessage=()=>{}
 const code=['common.js','atlas.js','knowledge.js','stories.js','society.js','sim.js'].map(p=>fs.readFileSync(p,'utf8')).join('\n')
 new Function('assert',code+'\n('+check.toString()+')()')(assert)
+// Compare the released numeric prefix with the candidate.
+const cp=require('node:child_process')
+const parse=s=>new Function(s+'\nreturn atlas7')()
+const rows=parse(fs.readFileSync('atlas.js','utf8'))
+for(const tag of ['v6.7','v6.8','v6.9']){
+ if(cp.spawnSync('git',['rev-parse','--verify','--quiet',tag]).status)continue
+ const old=parse(cp.execFileSync('git',['show',tag+':atlas.js'],{encoding:'utf8'}))
+ if(old.length<=rows.length)assert.deepEqual(rows.slice(0,old.length),old)
+}
 function check(){
  const counts=[names7.size,goods7.size]
  assert([[2500,400],[5000,1000],[7500,1500],[10000,2000]].some(pair=>String(pair)===String(counts)))

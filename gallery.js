@@ -14,9 +14,22 @@ const masks7=[
  ['....22..','...2112.','..211112','.2111122','21111221','22112211','1222211.','.1111...']
 ]
 const special7=new Set([...featured7.filter(i=>graph7[i].shape>=0),...plans.filter(b=>b.form!=='家').map(b=>goods7.get(b.name))])
+const namedMasks7=[
+ [/飞机|客机/,['...22...','...11...','..2112..','.111111.','11111111','...11...','..2112..','..1111..']],
+ [/车|机车/,['...22...','..1112..','.12112..','11111112','12212111','11111111','.22..22.','.11..11.']],
+ [/舟|船|艇|渡轮/,['...2....','...21...','..1211..','.112111.','...2....','22222222','.111111.','..1111..']],
+ [/望远|镜筒/,['......22','....2112','..21112.','21112...','12.2....','..212...','..1.1...','.2...2..']],
+ [/钟|表盘|陶轮/,['..2222..','.211112.','21121112','21121112','21112212','21111112','.211112.','..2222..']],
+ [/队旗/,['122222..','12111122','12122111','12111122','122222..','1.......','1.......','1.......']],
+ [/纸|历书|书卷|经卷/,['.222222.','21111112','.12221..','.11111..','.12221..','.11111..','21111112','.222222.']],
+ [/灯|烛/,['...2....','..222...','...2....','..111...','.12121..','.12121..','..111...','.22222..']],
+ [/桥/,['........','..2112..','.21..12.','21....12','22222222','11111111','.1....1.','.1....1.']],
+ [/塔|观测台/,['...2....','..222...','.21212..','..111...','..121...','.11111..','.12121..','2222222.']]
+]
+const silhouette7=graph7.map(n=>n.shape<0?null:namedMasks7.find(([re])=>re.test(n.name))?.[1]||masks7[n.shape])
 function emblem7(c,n,x,y,time=0){
  if(!n||n.shape<0)return
- const col=pigment7[n.g],mask=masks7[n.shape],ink='#24313b'
+ const col=pigment7[n.g],mask=silhouette7[n.id],ink='#24313b'
  const seq=n.id
  c.save();c.translate(round(x),round(y))
  for(let i=0;i<8;i++)for(let j=0;j<8;j++)if(mask[i][j]!=='.'){
@@ -29,7 +42,9 @@ function emblem7(c,n,x,y,time=0){
  for(let i=0;i<14;i++)rect(c,i%7*2-7,-3+floor(i/7)*2,2,2,seq&(1<<i)?'#ffeaa2':ink)
  if(time&&special7.has(seq)&&fx&&!sleepMode){
   const u=(time*(.31+seq%7*.022)+seq*.11)%1,f=sin(u*pi*2),k=/水|磨|轮/.test(n.name)?2:/窑|炉|冶/.test(n.name)?0:/织|布|纱/.test(n.name)?1:/塔|星|望远/.test(n.name)?4:/港|船|艇/.test(n.name)?11:/矿|井/.test(n.name)?6:seq%12
-  if(k===0||k===5)oval(c,f*3,-17-u*6,2,3,k?'#ffe99e':'#ffe4ba99')
+  if(/飞机/.test(n.name))rect(c,-3-abs(f)*4,-17,6+abs(f)*8,1,'#d8f5ff')
+  else if(/旗/.test(n.name))rect(c,4,-14+f,5,3,col)
+  else if(k===0||k===5)oval(c,f*3,-17-u*6,2,3,k?'#ffe99e':'#ffe4ba99')
   else if(k===1||k===7)rect(c,round(f*6)-2,-10,6,2,'#fff3bf')
   else if(k===2||k===8||k===9)for(let i=0;i<4;i++)rect(c,cos(u*pi*2+i*pi/2)*4-1,-10+sin(u*pi*2+i*pi/2)*4,2,2,'#fff3bf')
   else if(k===6||k===10)rect(c,-4,-10+f*4,8,2,'#fff3bf')
@@ -116,7 +131,7 @@ function exhibits7(c,u,t){
   emblem7(c,n,x,y-5,t)
   if(scale>=2.1){
    c.save();c.scale(.5,.5);c.font='11px sans-serif'
-   tag(c,2*x,2*y+13,n.name.slice(0,7),'#ffe5ba','#23343bee')
+   tag(c,2*x,2*y+13,n.name.slice(0,6),'#ffe5ba','#23343bee')
    if(from!==u.id)tag(c,2*x,2*y+36,'来自 '+v.towns[from]?.name,'#97ecde','#23343bee')
    c.restore()
   }
