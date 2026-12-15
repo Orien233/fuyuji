@@ -477,6 +477,7 @@ const F51=(t,i)=>t?.nx?.[i]||0,ending51=t=>turns51[t?.fate],is51=(t,i)=>t?.fate=
 
 const rank5=(t,i)=>t?.craft?.[i]||0,units=t=>t?.census||t?.pop||0;
 function gate(t,i,l){
+ if(!allowed7(t,26+i,l))return false;
  let b=branches[i],A=b.a<12?t.lv[b.a]:t.arts[b.a-12],B=b.b<12?t.lv[b.b]:t.arts[b.b-12];
  if(i==44&&!t.anomaly&&!t.contact||i==43&&l>=10&&!t.anomaly&&!t.digital)return false;
  if(i>=42&&l>8&&!t.digital&&t.contact<3||i==19&&l>=6&&!t.grid||i==18&&l>=5&&t.lv[9]<7)return false;

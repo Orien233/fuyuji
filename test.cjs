@@ -1,7 +1,7 @@
 const fs=require('node:fs'), assert=require('node:assert/strict')
 global.postMessage=()=>{}
 global.importScripts=()=>{}
-const code=['common.js','stories.js','society.js','sim.js'].map(k=>fs.readFileSync(k,'utf8')).join('\n')
+const code=['common.js','atlas.js','knowledge.js','stories.js','society.js','sim.js'].map(k=>fs.readFileSync(k,'utf8')).join('\n')
 eval(code+'\n('+run.toString()+')()')
 function run(){
  for(let seed=1;seed<=Number(process.argv[2]||4);seed++){

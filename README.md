@@ -2,6 +2,12 @@
 
 [在线观察](https://orien233.github.io/fuyuji/) · 拖动平移，滚轮或双指缩放。点居民查看记忆与关系，书本查看世界线，天气图标打开混音器。
 
+## 6.7 · 知识之网
+
+**2500 项知识 · 400 项产物**　[图谱与玩法](docs/knowledge.md)
+
+从聚落或文明知识志打开图谱，对照两地的研究偏好，沿技术与实物追溯缺少的前置。
+
 ## 6.6 · 万物有声
 
 [进入浮屿纪](https://orien233.github.io/fuyuji/)　·　[听 18 秒劳动与林雨](https://orien233.github.io/fuyuji/docs/slow-work.wav)　·　[查看完整声音表](docs/sounds.md)

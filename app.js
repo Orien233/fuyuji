@@ -296,6 +296,7 @@ function services(c,inView){
 }
 function battleFront(c,r,t,inView){
  if(!r.road?.length)return
+ if(sleepMode||fast()||!fx||!run)t=0
  if(r.phase!=='交战'){
   const f=clamp((tick/D-r.started)/18)*.47
   for(const side of [0,1])for(let j=0;j<12;j++){
@@ -304,7 +305,7 @@ function battleFront(c,r,t,inView){
    if(!inView(x,y))continue
    const color=v.towns[side?r.b:r.a].flag
    uniform(c,x,y,color,side?1:-1,t+j)
-   kitSprite(c,x,y,side?1:-1,r.tiers?.[side]||0,sin(t*5+j))
+   kitSprite(c,x,y,side?1:-1,r.tiers?.[side]??-1,sin(t*5+j))
   }
   return
  }
@@ -317,7 +318,7 @@ function battleFront(c,r,t,inView){
  const moving=run&&!fast()&&fx&&!sleepMode
  const time=moving?t:0
  for(let side of [-1,1]){
-  const town=v.towns[side<0?r.a:r.b],tier=r.tiers?.[side<0?0:1]||0,color=town.flag||town.color
+  const town=v.towns[side<0?r.a:r.b],tier=r.tiers?.[side<0?0:1]??-1,color=town.flag||town.color
   const ranks=min(4,1+floor(Math.log10(1+(town.army||0))))
   for(let i=0;i<ranks*7;i++){
    const row=floor(i/7),y=(i%7-3)*12+row*2,x=side*(12+row*14+sin(time*4+i)*3)
@@ -336,6 +337,7 @@ function battleFront(c,r,t,inView){
    if(f>.76)for(let k=0;k<6;k++)rect(c,x+cos(k)*9,y+sin(k)*10,2,2,'#ffbe5c')
   }
  }
+ impact7(c,r,time)
  c.restore()
 }
 // Travelling parties run on the presentation clock even at high simulation speeds.
@@ -427,6 +429,7 @@ function traffic(c,t){
  }
 }
 function kitSprite(c,x,y,side,tier,beat){
+ if(tier<0)return
  c.save();c.translate(x,y);c.scale(-side,1)
  const shaft='#a7784c',edge=tier===4?'#90f7fb':'#f9edc5'
  if(tier===1){
@@ -459,7 +462,7 @@ function battlePanel(b,data){
  const sides=b.sides.map(q=>box(line(q.name,btn(data.towns[q.id].name,'town',q.id))+
    grid([['集结',compact(q.start)],['余部',compact(q.left)],['阵亡',compact(q.loss)]])+
    line('装备',q.kit)+'<div class="strip">'+q.people.map(i=>btn(data.names[i],'person',i)).join('')+'</div>')).join('')
- return title('战报 · '+b.phase)+line('交战 '+b.rounds+' 轮',btn('定位战场','goto',b.at))+sides+
+ return title('战报 · '+b.phase)+line('交战 '+b.rounds+' 轮',btn('定位战场','goto',b.at))+(b.impact7?line('战场记录',['','爆裂烟尘','天际焰迹','星潮云环'][b.impact7]):'')+sides+
   muted(b.steps.map(([d,k])=>'第 '+d+' 天 '+k).join(' → '))
 }
 function councilPanel(data,id){
@@ -718,12 +721,13 @@ function tag(c,x,y,text,col='#f4fbff',bg='#0b2833e6',big=false){
  let w=c.measureText(text).width+16;c.fillStyle=bg;c.beginPath();c.rect(round(x-w/2),round(y-11),round(w),23);c.fill();c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.fillText(text,x,y);return w
 }
 function vehicle(c,r,t,j){
+ if(!r.vehicle||r.vehicle==='动力飞机')return
  let road=r.road,idx=floor((t*(r.mode=='铁路'?8:3)+r.a*43+j*71)%road.length);
  let a=pos(road[idx]),x=a.x*8,y=a.y*8;
- if(r.mode=='航线'&&geo.z[cell(a)]<3){rect(c,x-6,y,13,2,'#4e3935');rect(c,x,y-9,1,10,'#573832');for(let n=0;n<8;n++)rect(c,x+1,y-9+n,n*.8,1,'#ffeed6');rect(c,x-8,y+2,7,1,'#ddffff')}
- else if(r.mode=='铁路'){
+ if(r.vehicle==='船舶'&&geo.z[cell(a)]<3){rect(c,x-6,y,13,2,'#4e3935');rect(c,x,y-9,1,10,'#573832');for(let n=0;n<8;n++)rect(c,x+1,y-9+n,n*.8,1,'#ffeed6');rect(c,x-8,y+2,7,1,'#ddffff')}
+ else if(r.vehicle==='机车'){
   for(let n=0;n<4;n++){let b=pos(road[(idx-n+road.length)%road.length]);rect(c,b.x*8-4,b.y*8-4,8,6,'#293e4e');rect(c,b.x*8-3,b.y*8-4,6,4,n?'#fff6c7':'#fa8754')}
- }else if(r.mode=='公路'){rect(c,x-3,y-3,6,4,'#333541');rect(c,x-2,y-4,5,3,j?'#f2bc54':'#fff4e3')}
+ }else if(r.vehicle==='汽车'){rect(c,x-3,y-3,6,4,'#333541');rect(c,x-2,y-4,5,3,j?'#f2bc54':'#fff4e3')}
 }
 function render(t){
  if(!v||!geo||sleeping)return;followParty();frontHits=[];camera();localTheme();hits=[];objects=[];paintCycle++;viewDirty=0;pendingBudget=1;onScreenRoads=spatial(townRoads);
@@ -771,7 +775,7 @@ function render(t){
   }
   foliage.sort((a,b)=>a.y-b.y);
   for(let o of foliage){
-   if(o.b){house(c,o.b,t);neon51(c,o.b,t);if(o.b.fire>tick){oval(c,o.x+10,o.y+3,4,2,'#914631');oval(c,o.x+10,o.y+1,3,3+sin(9*t),'#f55423');oval(c,o.x+10,o.y+1,2,2,'#ffdd56')}}
+   if(o.b){house(c,o.b,t);if(scale>=2.5&&o.b.state==='使用')emblem7(c,graph7[goods7.get(plans[o.b.type].name)],o.x+10,o.y-12,t);neon51(c,o.b,t);if(o.b.fire>tick){oval(c,o.x+10,o.y+3,4,2,'#914631');oval(c,o.x+10,o.y+1,3,3+sin(9*t),'#f55423');oval(c,o.x+10,o.y+1,2,2,'#ffdd56')}}
    else c.drawImage(o.img,round(o.x-o.img.width/2),o.y-o.img.height+3)
   }
   services(c,inView);
@@ -812,6 +816,7 @@ function render(t){
   c.save();c.translate(a.x,a.y);
   let z=(p.age<28?.76:1)*(!p.pose&&days(tick)>90&&v.count>70&&p.id!=selected?.id?.8:1);c.scale(z,z);
   actor(c,p,t)
+ accessory7(c,p,t)
 
   if(p.strike>tick){rect(c,-9,-24,1,16,'#8b6043');rect(c,-14,-28,11,7,'#fae5ae');rect(c,-12,-25,7,2,'#c23332')}
   if(p.issue){rect(c,7,-24,2,4,'#ff5d3a');rect(c,7,-19,2,2,'#ffe36e')}
@@ -1231,6 +1236,7 @@ function labPanel51(id,data){
 
 
 function report(page,id,data){
+ if(page==='atlas')return showAtlas7(data,id)
  let a=data.people,t=data.towns,b=data.buildings,L=a.filter(p=>!p.dead),who=p=>data.names?.[p]||a[p]?.name||'佚名',where=i=>t[i]?.name||'荒野',h='',name='';
  let stat=data.stats;
 if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
@@ -1328,6 +1334,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
  h+='<details><summary>自然生态</summary>'+grid(['林地','食草动物','捕食者','鱼群'].map((x,j)=>[x,round(q.species[j])]))+line('积雪 / 蓄水',pc(q.snowpack||0)+' / '+pc(q.aquifer??.5))+line('水情',q.waterCrisis||'平稳')+line('季风增湿',round((q.monsoon||0)*100)+'%')+line('山地雨影',pc(q.shadow||0))+line('寒期降温',(q.glacial||0).toFixed(1)+' ℃')+line('全球增温',data.heat.toFixed(2)+' ℃')+'</details>';
  h+='<details><summary>地方应用</summary>'+branches.map((z,i)=>line(z.name,muted(z.list[q.craft[i]-1]||'探索中'))).join('')+'</details>';
  if(q.war!=null)h+=item('动员与交战','查看战报','story',q.war)
+ h+=item('当地知识图谱','研究偏好、制造与进口','atlas',q.id)
   if(q.sovereign!==q.id)h+=line('地方自治诉求',pc(q.autonomy||0))+meter(100*(q.autonomy||0))
   h+=cityInfo(q,data)+item('协调者',who(q.leader),'person',q.leader)+chips(q.groups);
   h+=line('擅长',muted((q.expertise||[]).map(d=>domains[d]).join('、')));
@@ -1357,7 +1364,8 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   h+=title('使用')+(consumers.map(display).join('')||muted(foodSet.includes(goodsName)?'分食、聚餐或养育后代':'聚落服务、储备或交换'));
  }
  if(page=='knowledge'){
-  name='文明知识志';h=grid([['累计发现',Object.keys(data.tech).length],['建筑类型',new Set(b.map(z=>z.type)).size],['物资',Object.keys(data.goods).length]])+item('前沿工程',sum(projects51,z=>z.list.filter(k=>data.tech[k]).length)+' / 128','plab',-1);
+  name='文明知识志';h=grid([['累计发现',Object.keys(data.tech).length+data.tally7],['建筑类型',new Set(b.map(z=>z.type)).size],['物资',Object.keys(data.goods).length]])+item('前沿工程',sum(projects51,z=>z.list.filter(k=>data.tech[k]).length)+' / 128','plab',-1);
+ h=item('知识图谱',names7.size+' 项知识 · '+goods7.size+' 项产物','atlas',v.towns[lastRegion]?.id||0)+h
   for(let i=0;i<12;i++){
    let n=tech[i].filter(j=>data.tech[j]).length;
    h+=item(domains[i]+'　'+muted(effects[i]),n+' / 16','domain',i)+meter(n*6.25)
@@ -1673,7 +1681,7 @@ function atmosphere(t){
  }
 
  }
- if(r.mode=='航空'&&r.war==null&&r.last&&r.last+14*D>tick&&!fast()){
+ if(r.vehicle==='动力飞机'&&(v.towns[r.a].fleet||v.towns[r.b].fleet)&&r.mode=='航空'&&r.war==null&&r.last&&r.last+14*D>tick&&!fast()){
  let a=screen(v.towns[r.a]),b=screen(v.towns[r.b]),f=1-abs(1-(t/14+r.a*.37)%2);
  ctx.save();ctx.translate(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f);ctx.rotate(Math.atan2(b.y-a.y,b.x-a.x));rect(ctx,-9,-2,18,4,'#fffada');rect(ctx,0,-9,3,18,'#fffada');rect(ctx,-7,-5,3,10,'#dddcca');ctx.restore()
  }
@@ -1746,6 +1754,7 @@ function neon51(c,b,time){
 function scenes(c,visible,t){
  for(let u of v.towns){
  if(!visible(u.x*8,u.y*8,380))continue;
+ exhibits7(c,u,t)
  if(fx&&!fast()&&!quality()&&u.animals?.[1]>3){
  for(let j=0;j<3;j++){
  let x=round(u.x*8+136+8*j+sin(t*.38)*10),y=round(u.y*8+52+cos(t*.5+j)*5);
@@ -1819,7 +1828,7 @@ function sheet5(id){
 sheet5('dialog');sheet5('detail');
 
 function settings(){
- show('世界与存档','<div class="spread">'+muted('浮屿纪 6.6　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
+ show('世界与存档','<div class="spread">'+muted('浮屿纪 6.7　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
  [['labels','居民姓名'],['fx','天气、飞鸟与对话气泡'],['autoSave','自动保存与离线补算']].map(([k,n],i)=>'<label class="item">'+n+'<input id="'+k+'" type="checkbox" '+([labels,fx,autoSave][i]?'checked':'')+'></label>').join('')+
  title('新世界')+'<label class="item">轻量地图　12,288 × 8,064<input type="checkbox" id="lite" '+((localRead('isle50:lite')??((navigator.deviceMemory||8)<=2))?'checked':'')+'></label>'+'<div class="row"><input type="number" min="1" id="seed" aria-label="世界种子" value="'+seed+'">'+btn('随机','dice')+btn('开启世界','new',0,'action primary')+'</div><p>保留原种子可以重演开局。开启新世界前，请保存想保留的进度。</p>'+
  title('存档')+'<div class="row">'+btn('保存副本','copy')+btn('导出','export')+btn('导入','import')+'</div><div id="saves"></div>'+title('观察方式')+'<p>拖动平移，滚轮或双指缩放。点击居民看决策与对话，点击建筑看生产与沿革。点左上角的数字查看居民、聚落和知识。点击日期快速推演，点缩略图跳转，空格暂停，H 隐藏界面。</p>','settings');

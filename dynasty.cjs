@@ -1,7 +1,7 @@
 const fs=require('fs'),cp=require('child_process'),assert=require('assert/strict')
 global.importScripts=global.postMessage=()=>{}
 const ref=process.argv[2]
-const code=['common.js','stories.js','society.js','sim.js'].map(f=>ref==='local'||ref==='candidate'?fs.readFileSync(f,'utf8'):cp.execFileSync('git',['show',ref+':'+f],{encoding:'utf8'})).join('\n')
+const code=['common.js','atlas.js','knowledge.js','stories.js','society.js','sim.js'].filter(f=>!ref.startsWith('v6.')||ref>='v6.7'||!['atlas.js','knowledge.js'].includes(f)).map(f=>ref==='local'||ref==='candidate'?fs.readFileSync(f,'utf8'):cp.execFileSync('git',['show',ref+':'+f],{encoding:'utf8'})).join('\n')
 new Function('assert','fs',code+'\n('+run.toString()+')()')(assert,fs)
 function run(){
  const seed=+process.argv[3],limit=+process.argv[4],file='.check-'+process.argv[2]+'-'+seed+'.csv'

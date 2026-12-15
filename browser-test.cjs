@@ -138,6 +138,13 @@ async function main(){
  await page.evaluate(()=>{
   v.routes.pop();voyages=[]
  })
+ await page.evaluate(()=>{dismiss();read('atlas',0)})
+ await page.fill('#query7','动力飞机')
+ await page.locator('#list7 .item').last().click()
+ await page.locator('#focus7 [data-edge]:not([data-edge="-1"])').first().click()
+ await page.locator('#home7').selectOption({index:1})
+ await page.screenshot({path:'.check-graph.png'})
+ await page.evaluate(()=>dismiss())
  if(process.env.ISLE_DEMO==='1'){
   await page.evaluate(()=>{dismiss();run=false;msg('advance',{n:48*640+32-tick,layer:0})})
   await page.waitForFunction(()=>tick===48*640+32,null,{timeout:90000})

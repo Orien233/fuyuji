@@ -1,4 +1,4 @@
-importScripts('./common.js','./stories.js','./society.js')
+importScripts('./common.js','./atlas.js','./knowledge.js','./stories.js','./society.js')
 
 let s,m,rand,active,regions,buildings,local,tiles,audio=[],focus=-1,mask,pathCache=new Map(),cellsByTown;
 const tday=()=>days(s.t),S=()=>seas(s.t),bin=i=>floor(i%W/12)+floor(i/W/12)*300;
@@ -172,11 +172,11 @@ function passage(a,b,kind,count,animal=0,road=null,crew=[]){
 function mobilize(r){
  const e=s.archive[r.war]
  const sides=[r.a,r.b].map(id=>{
-  const t=s.towns[id],tier=min(4,floor((era(t)+min(2,R(t,38)/6))*.65))
-  return {id,name:nation(t).name,flag:nation(t).flag,tier,kit:['石矛','弓箭','长枪与盾','火枪','星辉脉冲枪'][tier],start:t.militia,left:t.militia,loss:0,people:t.soldiers||[]}
+  const t=s.towns[id],tier=gear7(t)
+  return {id,name:nation(t).name,flag:nation(t).flag,tier,kit:tier<0?'地方民团':['石纹卫队','云羽卫队','铁环卫队','赤焰卫队','星辉卫队'][tier],start:t.militia,left:t.militia,loss:0,people:t.soldiers||[]}
  })
  e.battle={sides,at:r.road[floor(r.road.length/2)],phase:r.phase,started:r.started,rounds:0,steps:[[r.started,'集结']]}
- r.tiers=sides.map(o=>o.tier)
+ r.tiers=sides.map(o=>o.tier);r.impact7=0
 }
 function battleNote(r,phase){
  const report=s.archive[r.war].battle
@@ -204,7 +204,7 @@ audio=[];pathCache.clear();tiles={};local=new Map();mask=new Uint8Array(N);
  // Older editions used different outcomes under the same story IDs.
  if(saved)restoreText()
  if(!s.edition64){for(const t of s.towns)if(t.city)t.city.thread=null;s.edition64=true}
- active=null;setup(s,legacy);s.verdict??=-1;for(let t of s.towns)init51(t);m.warm=s.heat;index();prepare();
+ active=null;setup(s,legacy);s.verdict??=-1;for(let t of s.towns)init51(t);m.warm=s.heat;index();prepare();s.first7??={};restore7()
  if(saved){
   let messages=new Map();
   for(let p of s.people)for(let list of [p.dialog,p.belief]){
@@ -380,7 +380,7 @@ function construct(t,crew){
  if(old&&(cap<2*t.pop+5||old.type<3||rand()<.2))choices.push([plans[want],cap<t.pop?174:64+(want-old.type)*7,old,'已有更好的营造技艺，扩建旧居']);
  if(cap<t.pop+1||!homes.length)choices.push([plans[want],127,null,'本地住处不足']);
  for(let b of plans.slice(8)){
-  if(l[b.d]<b.l||b.tag=='岸'&&!t.water||b.tag=='采'&&b.d!=1&&b.name!='采石场'&&!t.mines[b.output[0][0]])continue;
+  if(l[b.d]<b.l||!ready7(t,goods7.get(b.name))||b.tag=='岸'&&!t.water||b.tag=='采'&&b.d!=1&&b.name!='采石场'&&!t.mines[b.output[0][0]])continue;
   let k=b.output[0][0],f=foodSet.includes(k),short=t.need.includes(k);
   if(used.has(b.id)&&!(f&&stock<t.pop*2&&all.filter(j=>j.type==b.id).length<4))continue;
   let val=(b.d==t.special?20:0)+12+rand()*12+(priority.has(b.name)?41:0)+(short?35:0)+(b.d==fav?14:0)+b.l*1.3;
@@ -567,10 +567,10 @@ function lab51(t,pop){
  let best=-1,idx=-1;
  for(let i=0;i<projects51.length;i++){
   let z=projects51[i],l=F51(t,i);
-  if(l>=8||R(t,z.a)<l+3||R(t,z.b)<l+2||l>=4&&(!t.grid||t.lv[10]<8)||i==14&&!t.contact||i==12&&l>=5&&!t.spaceport)continue;
+  if(l>=8||!allowed7(t,72+i,l)||R(t,z.a)<l+3||R(t,z.b)<l+2||l>=4&&(!t.grid||t.lv[10]<8)||i==14&&!t.contact||i==12&&l>=5&&!t.spaceport)continue;
   if(l>=5&&!demand.includes(i)&&!next.includes(i)&&!(i==6&&t.rupture>.45))continue;
   let value=(.45+rand()*.65+(demand.includes(i)?2.25:next.includes(i)?1.03:0)+(i==0&&t.beds<t.pop?.4:0)+(i==6&&t.rupture>.45?1:0))/(1+l*.103);
-  if(value>best){best=value;idx=i}
+  value*=bias7(t,field7[72+i]);if(value>best){best=value;idx=i}
  }
  if(idx<0)return;
  let rate=(.5+t.edu+.045*F51(t,5)+.06*F51(t,13))*(t.war!=null?.6:1)*(is51(t,1)?.24:1);
@@ -605,8 +605,8 @@ function resolve51(t,pop,id,why){
    s.states.push(a);t.country=a.id;t.color=a.flag;t.sovereign=t.id;t.autonomy=0
   }else{n.past.push(n.name);n.name=n.root+'铁人自治领';n.form='铁人自治领'}
  }
- if(id==9){t.nx[4]=1;t.nx[5]=1;t.rupture=0}
- if(id==2&&prior==1){t.rupture=0;t.unrest=.12;t.nx[6]=max(t.nx[6],4)}
+ if(id===9){for(const i of [4,5])if(!t.nx[i]&&allowed7(t,72+i,0))t.nx[i]=1;t.rupture=0}
+ if(id===2&&prior===1){t.rupture=.12;if(!t.nx[6]&&allowed7(t,78,0))t.nx[6]=1}
  if(prior===8&&n.form==='铁人自治领'&&n.cap===t.id){
    n.past.push(n.name);n.form='联邦';n.name=n.root+'联邦'
  }
@@ -712,13 +712,13 @@ function travel(){
   let lvl5=max(R(a,18),R(b,18)),span=max(R(a,16),R(b,16)),length=r.road.length;
   r.bridge=1+span*2;r.range=40+lvl5*lvl5*4+max(F51(a,3),F51(b,3))*64;r.flight=120+min(R(a,19),R(b,19))**2*6+min(F51(a,12),F51(b,12))*110;r.ship=80+max(R(a,17),R(b,17))**2*6+max(F51(a,2),F51(b,2))*85;
   let rail=!r.sea&&lvl5>=5&&length<=r.range&&(r.mode=='铁路'||[a,b].some(t=>t.grid>0&&withdraw(t,'铁轨',Math.ceil(r.road.length/20)))),lvl=max(a.lv[4],b.lv[4]),mode=r.sea?'航线':rail?'铁路':lvl>=4?'公路':'小径';
-  let plane=a.airport&&b.airport&&length<r.flight&&a.sky!='阵雨'&&b.sky!='阵雨';
+  let plane=a.airport&&b.airport&&(condition7(a,goods7.get('动力飞机'))||condition7(b,goods7.get('动力飞机')))&&a.grid&&b.grid&&(bal(a,'燃油')||bal(b,'燃油'))&&length<r.flight&&a.sky!='阵雨'&&b.sky!='阵雨';
   if(plane)mode='航空';
   r.maxLoad=plane?12:rail?35+max(F51(a,3),F51(b,3))*4:r.sea?4+R(a,17)*2+max(F51(a,2),F51(b,2))*2+(is51(a,6)||is51(b,6)?18:0):3+span;r.speed=plane?(is51(a,4)||is51(b,4)?74:42):rail?12:r.sea?5:1+R(a,15)*.3;
   if(treaty(a,b)?.trade)r.maxLoad+=4;
   if(nation(a)!==nation(b)&&joined(nation(a),nation(b))?.freeUntil>tday())r.maxLoad+=6;
   if(!r.gap){let span=0;r.gap=0;for(let i of r.road){span=m.z[i]==2?span+1:0;r.gap=max(span,r.gap)}}
-  if(!plane&&(r.sea&&length>r.ship||!r.sea&&r.gap>r.bridge))continue;
+  if(!plane&&(r.sea&&length>r.ship||!r.sea&&r.gap>r.bridge)){r.vehicle='';r.mode=mode;continue}
   if(r.mode!=mode){r.mode=mode;if(!plane)log(a.name+' 至 '+b.name+' 的'+mode+'通车',a,'交通',true)}
   for(let [t,v] of [[a,b],[b,a]]){
    let region=regions[t.id],other=regions[v.id];
@@ -726,6 +726,7 @@ function travel(){
    let p=pick(region),q=pick(other);
    if(t.lv[10]>=2&&rand()<.05+F51(t,14)*.02+(is51(t,7)?.19:0)+t.lv[10]*.023+(t.services.信||0)*.025)spread(p,q);
    if(t.lv[8]<1)continue;
+   trade7(t,v,r)
    let priority=[...v.need,...foodSet,...raw,...Object.keys(t.stock)];
    let relief=r.pact&&(food(v)<v.pop*2||s.event?.town==v.id&&s.t-s.event.t<3*D)&&food(t)>3*t.pop;
    let k=relief&&foodSet.find(k=>bal(t,k)>8)||priority.find(k=>k!='电力'&&bal(t,k)>8&&bal(t,k)>bal(v,k)*2+4);
@@ -737,7 +738,7 @@ function travel(){
    s.cargo.push({k,n,from:t.id,to:v.id,at:s.t,due:s.t+eta});
    r.flow+=n;if(t==a)r.sent=(r.sent||0)+n;else r.back=(r.back||0)+n;
    if(relief&&foodSet.includes(k)){r.aid=(r.aid||0)+n;log(t.name+' 依盟约向 '+v.name+' 援助 '+n+' 份'+k,t,'互助')}
-   r.last=s.t;s.stats.trade++;
+   r.last=s.t;r.vehicle=plane?'动力飞机':rail&&bal(t,'机车')?'机车':r.sea&&bal(t,'船舶')?'船舶':bal(t,'汽车')?'汽车':'';r.origin=t.id;s.stats.trade++;
    if(rand()<.13)message(p,q,'已从'+t.name+'运出'+n+'份'+k+'，约'+Math.ceil(eta/2)+'小时到。','商讯')
   }
  }
@@ -877,6 +878,7 @@ function founding(t,from){
  t.favor=pick([0,1,2,3,4,5]);t.faith*=t.irreverent?.36:1;t.riteBase=t.faith;
  t.hawk??=randCell(cell(t),s.seed+91)
  t.greed??=randCell(cell(t),s.seed+94)
+ init7(t,true)
  t.specialty=t.water>27?'渔猎':t.stone>90?'采石':'采集'
  record(t,'建制',n.name+'　'+t.name,linked?'移民延续原有行政体系':'居民共同建立自治聚落')
 }
@@ -887,7 +889,7 @@ function academy(t,crew){
  for(let i=0;i<branches.length;i++){
  let l=t.craft[i];if(l>=branches[i].list.length||!gate(t,i,l))continue;
  let n=(.45+rand()+((i==16||i==17)&&t.water>18?.6:0)+(t.war&&i>=36&&i<=38?2:0)+(i==23&&t.edu<.5?.6:0)+(t.anomaly&&i>=42?1:0))/(1+l*.13);
- if(n>score)idx=i,score=n
+ n*=bias7(t,field7[26+i]);if(n>score)idx=i,score=n
  }
  if(idx<0)return;
  let k=branches[idx],l=t.craft[idx]++,name=k.list[l],p=pick(crew);
@@ -968,7 +970,7 @@ function society(t,pop){
  if(day%30==0&&t.census>200){
  t.activity=pick(words(t.war!=null?'避难 安置':t.unrest>.45?(e<4?'请愿 迁居':'游行 罢工'):e<2?'收获宴 婚礼 赶集':e<5?'庆典 集市 庙会':'庆典 婚礼 音乐会'));t.activityEnd=day+2
  }
- if(t.grid&&R(t,19)>=7&&!t.airport&&t.census>3000)t.airport=landmark5(t,'机场');
+ if(t.grid&&ready7(t,goods7.get('机场'))&&!t.airport&&t.census>3000)t.airport=landmark5(t,'机场');
  if(t.grid&&R(t,42)>=8&&!t.spaceport)t.spaceport=landmark5(t,'航天中心');
  if(day%72==0&&t.census>1000&&e>=3){
  let type=pick(words(e>=5?'体育场 中央车站 高架桥 地铁站 展览馆 金融塔 大剧院 未来社区':'商业街 学院 公园 仓库 码头'));
@@ -1070,7 +1072,7 @@ function diplomacy(a,b,r){
  if(!s.archive[r.war]?.battle)mobilize(r);
  let duration=day-r.started;r.phase=duration<18?'行进':'交战';
  if(duration<18){battleNote(r,r.phase);return true}
- let beforeLoss=s.fallen;let strength=t=>Math.sqrt(t.militia)*(1+R(t,38)*.055+R(t,37)*.035)*(.68+rand()*.62);
+ let beforeLoss=s.fallen;let strength=t=>Math.sqrt(t.militia)*(1+max(0,gear7(t)+1)*.11+R(t,37)*.035)*(.68+rand()*.62);
  let w=strength(a)>strength(b)?a:b,l=w===a?b:a;
  for(let t of [a,b]){
  let beforeSide=s.fallen;let loss=min(t.extra,t.militia,max(1,round(t.militia*(t==l?.24:.06))));
@@ -1079,9 +1081,13 @@ function diplomacy(a,b,r){
  if(p){p.hp=0;p.life=0;t.militia=max(0,t.militia-1);s.fallen++}}
  s.ledger.death+=loss;s.fallen+=loss;t.unrest=clamp(t.unrest+.084);t.clashes++;s.archive[r.war].battle.sides.find(q=>q.id===t.id).loss+=s.fallen-beforeSide;
  }
- if(l.extra>10){let k=floor(l.extra*.012);passage(l,w,"战时迁移",k);l.extra-=k;w.extra+=k;s.stats.move+=k;w.craft[0]=max(w.craft[0],l.craft[0]-1)}
+ if(l.extra>10){let k=floor(l.extra*.012);passage(l,w,"战时迁移",k);l.extra-=k;w.extra+=k;s.stats.move+=k;if(w.craft[0]<l.craft[0]-1&&allowed7(w,26,w.craft[0]))w.craft[0]++}
  r.deaths+=s.fallen-beforeLoss;if(s.fallen-beforeLoss>=max(2,(units(a)+units(b))*.001))s.grief=s.t;
- r.rounds++;battleNote(r,r.phase);if(r.rounds<4&&min(a.militia,b.militia)>0&&rand()>.19)return true;
+ r.rounds++
+ const peak=max(...r.tiers||[-1])
+ r.impact7=peak<3?0:peak===3?1:[a,b].some(t=>condition7(t,goods7.get('架空 · 逐浪远征艇')))?3:2
+ if(s.archive[r.war]?.battle)s.archive[r.war].battle.impact7=r.impact7
+ battleNote(r,r.phase);if(r.rounds<4&&min(a.militia,b.militia)>0&&rand()>.19)return true;
  aftermath(w,l,r)
  let prev=nation(l),newGov=nation(w),takeover=!r.mediation&&prev!=newGov&&units(w)>units(l)*.73&&(crowded||l.unrest>.54)&&rand()<(.55+.24*drive51(w))*(prev.members===1?.54:1)*(1-.55*(newGov.burden||0));
  let outcome=r.mediation?'调停':'停战';
@@ -1131,7 +1137,7 @@ function research(t,crew){
   let top=-1,d=-1;
   for(let i=0;i<26;i++){
    let l=level(t,i),a=i>=12,j=i%12;
-   if(l>=16||P.some(o=>o.d==i))continue;
+   if(l>=16||!allowed7(t,i,l)||P.some(o=>o.d==i))continue;
    if(l>=4&&(t.lv[7]<l-5||t.arts[1]<l-6))continue;
    if(l>=8&&!school&&t.lv[7]<7)continue;
    if(l>=10&&t.arts[3]<l-5&&![15,13,7].includes(i))continue;
@@ -1143,7 +1149,7 @@ function research(t,crew){
    if(l>=11&&i===10&&(t.arts[1]<7||t.arts[10]<7))continue
    if(l>=10&&i===6&&(t.arts[6]<6||t.arts[9]<4))continue
    let need=(!a&&[0,1,2,5,7].includes(i)&&l<3?4:0)+(i==7||i==13||i==15?1.72:0)+(a?min(2,t.obs[i-12]*.08):min(1,t.xp[i]*.04));
-   let score=(rand()*2.8+(t.city?.focus?.includes(i)?.86:0)+(t.drought>.1&&(i===5||i===0)?.9:0)+(t.war!=null&&(i===1||i===6)?.65:0)+need+(!a&&t.expertise.includes(i)||a&&t.schoolOf==i-12?1.6:0)+(!a&&[1,2,3,9].includes(i)?1:0))/(1+l*.29);
+   let score=bias7(t,field7[i])*(rand()*2.8+(t.city?.focus?.includes(i)?.86:0)+(t.drought>.1&&(i===5||i===0)?.9:0)+(t.war!=null&&(i===1||i===6)?.65:0)+need+(!a&&t.expertise.includes(i)||a&&t.schoolOf==i-12?1.6:0)+(!a&&[1,2,3,9].includes(i)?1:0))/(1+l*.29);
    if(score>top){d=i;top=score}
   }
   if(d<0)break;
@@ -1153,6 +1159,7 @@ function research(t,crew){
  t.slots=slots;
  for(let i=P.length-1;i>=0;i--){
   let r=P[i],d=r.d,j=d>=12?d-12:d,l=r.l,science=d>=12,subject=techName(d,l);
+  if(!allowed7(t,d,l)){P.splice(i,1);continue}
   if(i>=slots){r.pause='资源优先保障食物与公共事务';continue}
   let expert=s.people[r.leader];
   if(!expert||expert.dead||expert.town!=t.id||expert.strike>s.t){
@@ -1185,7 +1192,7 @@ function research(t,crew){
    if(!(withdraw(t,'纸张')||withdraw(t,'仪器')||withdraw(t,'书籍')||withdraw(t,'木材',2))){r.pause='缺少验证和记录用的材料';continue}
    r.paid=true
   }
-  rate*=.85+t.edu*.20; r.rate=rate;r.pause='';r.progress+=rate;
+  rate*=.85+t.edu*.20; rate*=l<9?.48:l<12?.72:.9;rate*=1+min(.12,t.study7.depth[field7[d]]*.002+min(.04,(t.study7.practice?.[field7[d]]||0)*.004));r.rate=rate;r.pause='';r.progress+=rate;
   if(r.phase<3&&r.progress>r.goal*.72&&rand()<.065){r.progress*=.56;r.pause='复核失败，修订假说';rec(expert,'关于「'+subject+'」的推测未能重复验证。')}
   let phase=min(4,floor(r.progress/r.goal*5));
   if(phase!=r.phase&&science&&(d==15&&l==6||d==16&&l==15||l==0&&d==15)){
@@ -1484,7 +1491,7 @@ function runTown(t){
   t.digital=!!t.grid&&t.lv[10]>=13&&work.some(b=>b.on&&plans[b.type].d==10&&plans[b.type].l>=10)&&homes.some(b=>b.type>=5);
   if(t.digital&&!s.firstModern){s.firstModern=tday();record(t,'都市',t.name+' 的第一座信息都市','商业用电、电子通信和多层住宅在此地同时运转')}
  }
- if(crew.length){research(t,crew);academy(t,crew);monument(t,crew)}
+ if(crew.length){localStudy7(t);research(t,crew);academy(t,crew);monument(t,crew)}
  household(t);
  fashion(t,pop);t.foodLevel=food(t)/max(1,pop.length);
  t.site=all.find(b=>!done(b)&&b.state!='废墟')?.id??-1;
@@ -1537,7 +1544,7 @@ function advance(n){
   s.t=min(end,s.t+dt);
   if(s.cargo.length&&(s.t%D==12||s.t%D==36))s.cargo=s.cargo.filter(c=>{
    if(c.due>s.t)return true;
-   gain(s.towns[c.to],c.k,c.n);return false
+   const dst=s.towns[c.to];gain(dst,c.k,c.n);dst.study7.stockFrom[c.k]=c.from;return false
   });
   if(s.moves.length)s.moves=s.moves.filter(r=>r.arrive>s.t);
   if(s.t%D==12)dawn();else if(s.t%D==36)dusk()
@@ -1546,13 +1553,18 @@ function advance(n){
 
 let reported=-1,knownCount=-1,routeN=0,lastPhase=-1,viewMode=0,watch=null,replicate=false,buildingKeys=[],vault=null,began=0,firstCount=0;
  function smallRead(page,id){
+  if(page==='atlas'){
+   const first={...s.first7}
+   for(const [k,o] of Object.entries(s.tech))if(names7.has(k))first[names7.get(k)]=[o.t,o.town]
+   return {items:s.towns.filter(t=>t.pop).map(report7),first}
+  }
   let population=['residents','town','faith','building','family','issues'].includes(page);
   let people=page=='family'?s.people.map(({id,name,gen,parents,dead})=>({id,name,gen,parents,dead})):population?active.map(p=>({id:p.id,name:p.name,inside:inside(p),profession:p.profession,gen:p.gen,town:p.town,role:p.role,job:p.job?.title?{title:p.job.title}:null,strike:p.strike,work:p.work,home:p.home,religion:p.religion})): [];
   let towns=s.towns.map(t=>page=='town'&&t.id==id?t:{name:t.name,id:t.id,x:t.x,y:t.y,fate:t.fate,pilot:t.pilot,since:t.since,rupture:t.rupture,nx:t.nx,chron:t.chron,ambition:drive51(t),ideals:t.ideals,mother:t.mother,lastVoyage:t.lastVoyage,pop:t.census,country:t.country,aliases:t.aliases,type:t.type,rule:t.rule,faith:t.faith,religion:t.religion,stock:page=='supply'?t.stock:null});
   let buildings=page=='building'?[s.buildings[id]]:page=='town'?s.buildings.filter(b=>b.town==id).map(({id,state,type,town})=>({id,state,type,town})):['knowledge','supply'].includes(page)?s.buildings.map(({id,state,type,town})=>({id,state,type,town})):[];
-  return {councils:s.councils||[],origins:s.terrainVersion>=52,epochs:page=='futures'?s.archive.filter(e=>e.tag=='世界格局'):[],verdict:s.verdict,potential:budget51(),people,towns,buildings,states:s.states,heat:s.heat,fallen:s.fallen,ledger:s.ledger,count:total5(),stats:s.stats,names:s.people.map(p=>p.name),gen:s.people.reduce((x,p)=>max(x,p.gen),1),log:s.log,issues:s.issues,cargo:page=='town'?s.cargo:[],archive:page=='history'?s.archive.slice(-60):['futures','plab','local51','recent','issues','town','building','knowledge','residents','cities','family','wonder','domain','supply'].includes(page)?[]:s.archive,goods:s.goods,tech:s.tech,wonders:s.wonders,religions:s.religions,routes:['cities','country'].includes(page)?s.routes.map(({road,...r})=>r):[]}
+  return {tally7:s.tally7,councils:s.councils||[],origins:s.terrainVersion>=52,epochs:page=='futures'?s.archive.filter(e=>e.tag=='世界格局'):[],verdict:s.verdict,potential:budget51(),people,towns,buildings,states:s.states,heat:s.heat,fallen:s.fallen,ledger:s.ledger,count:total5(),stats:s.stats,names:s.people.map(p=>p.name),gen:s.people.reduce((x,p)=>max(x,p.gen),1),log:s.log,issues:s.issues,cargo:page=='town'?s.cargo:[],archive:page=='history'?s.archive.slice(-60):['futures','plab','local51','recent','issues','town','building','knowledge','residents','cities','family','wonder','domain','supply'].includes(page)?[]:s.archive,goods:s.goods,tech:s.tech,wonders:s.wonders,religions:s.religions,routes:['cities','country'].includes(page)?s.routes.map(({road,...r})=>r):[]}
  }
- function cityView(t){return {id:t.id,repair:t.repair,water:t.water,fate:t.fate,beacon:t.beacon,ambition:drive51(t),x:t.x,y:t.y,pop:t.census,representatives:t.pop,name:t.name,country:t.country,flag:nation(t).flag,sentiment:nation(t).approval,nation:nation(t).name,radius:radius(t),edu:t.edu,urban:t.urban,none:t.none,hiddenFaith:t.hiddenFaith,lang:t.language,profession:t.profession,district:t.district,army:t.militia,animals:t.species,activity:t.activity,activityEnd:t.activityEnd,mines:t.mines,known:t.lv[2],dial:t.dial,type:t.type,lv:t.lv,lit:t.lit,grid:t.grid,poll:t.poll,pipes:t.pipes,culture:t.culture,color:t.color,rule:t.rule,sovereign:t.sovereign,faith:t.faith,religion:t.religion,belief:t.hiddenFaith?'':sect(t)?.name,arts:t.arts,digital:t.digital,contact:t.contact,art:t.art,sky:t.sky,war:t.war,temp:t.temp,custom:t.custom,biome:t.biome}}
+ function cityView(t){return {exhibit:displays7(t),fleet:condition7(t,goods7.get('动力飞机')),id:t.id,repair:t.repair,water:t.water,fate:t.fate,beacon:t.beacon,ambition:drive51(t),x:t.x,y:t.y,pop:t.census,representatives:t.pop,name:t.name,country:t.country,flag:nation(t).flag,sentiment:nation(t).approval,nation:nation(t).name,radius:radius(t),edu:t.edu,urban:t.urban,none:t.none,hiddenFaith:t.hiddenFaith,lang:t.language,profession:t.profession,district:t.district,army:t.militia,animals:t.species,activity:t.activity,activityEnd:t.activityEnd,mines:t.mines,known:t.lv[2],dial:t.dial,type:t.type,lv:t.lv,lit:t.lit,grid:t.grid,poll:t.poll,pipes:t.pipes,culture:t.culture,color:t.color,rule:t.rule,sovereign:t.sovereign,faith:t.faith,religion:t.religion,belief:t.hiddenFaith?'':sect(t)?.name,arts:t.arts,digital:t.digital,contact:t.contact,art:t.art,sky:t.sky,war:t.war,temp:t.temp,custom:t.custom,biome:t.biome}}
  function structure(b){let key=[b.type,b.state,b.left,b.on,b.fire,Math.floor(b.dur/5)].join();
  if(buildingKeys[b.id]===key)return;buildingKeys[b.id]=key;
  return {id:b.id,x:b.x,y:b.y,town:b.town,type:b.type,state:b.state,left:b.left,total:b.total,fire:b.fire,on:b.on,dur:b.dur}}
@@ -1560,7 +1572,7 @@ let reported=-1,knownCount=-1,routeN=0,lastPhase=-1,viewMode=0,watch=null,replic
  
 function publish(full=false,stopAt){
  let changed=full||lastPhase!==floor((s.t-12)/24);lastPhase=floor((s.t-12)/24);
- nightPositions();let overview={stopAt,seed:s.seed,t:s.t,weather:s.weather,event:s.event,stats:s.stats,log:s.log.slice(0,7),count:total5(),samples:active.length,heat:s.heat,fallen:s.fallen,grief:s.grief,discovered:Object.keys(s.tech).length,
+ nightPositions();let overview={stopAt,seed:s.seed,t:s.t,weather:s.weather,event:s.event,stats:s.stats,log:s.log.slice(0,7),count:total5(),samples:active.length,heat:s.heat,fallen:s.fallen,grief:s.grief,discovered:Object.keys(s.tech).length+s.tally7,
   people:active.map(projectedPerson),legacy:s.legacy,recentScore:s.archive.slice(-10).filter(e=>['星海','复兴','衰落','革命','世界线','丰收','改制'].includes(e.tag)).map(e=>[e.id,e.tag]),lastStory:s.archive.at(-1),
   trips:journeys,sounds:audio.slice(-18),moves:s.moves,cargo:s.cargo,issues:s.issues.filter(v=>!v.end),
   follow:focus>=0?s.people[focus]:null};
