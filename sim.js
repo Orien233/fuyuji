@@ -196,9 +196,9 @@ function restoreText(){
 }
 function init(seed,saved,lite=false){
  journeys=[]
- let legacy=saved?.legacy??lite;dimensions(legacy);m=wideTerrain(seed,reveal,saved ? saved.terrainVersion||51 : 52);
+ let legacy=saved?.legacy??lite;dimensions(legacy);m=wideTerrain(seed,reveal,saved ? saved.terrainVersion||51 : 53);
 audio=[];pathCache.clear();tiles={};local=new Map();mask=new Uint8Array(N);
- s=saved||{version:5,terrainVersion:52,legacy,states:[],grief:-99999,fallen:0,annex:0,heat:0,dispatch:[],ledger:{birth:0,death:0},seed,r:seed^3915,t:16,people:[],towns:[],buildings:[],routes:[],log:[],history:[],stats:{birth:0,death:0,talk:0,move:0,trade:0,disputes:0,resolve:0,feast:0,upgrade:0},issues:[],stocks:{},wear:{},goods:{},weather:'晴',next:34,event:null,tech:{},contacts:{},cargo:[],moves:[],ruins:0};
+ s=saved||{version:5,terrainVersion:53,legacy,states:[],grief:-99999,fallen:0,annex:0,heat:0,dispatch:[],ledger:{birth:0,death:0},seed,r:seed^3915,t:16,people:[],towns:[],buildings:[],routes:[],log:[],history:[],stats:{birth:0,death:0,talk:0,move:0,trade:0,disputes:0,resolve:0,feast:0,upgrade:0},issues:[],stocks:{},wear:{},goods:{},weather:'晴',next:34,event:null,tech:{},contacts:{},cargo:[],moves:[],ruins:0};
  rand=()=>((s.r=Math.imul(s.r,1664525)+1013904223>>>0)/4294967296);
  
  // Older editions used different outcomes under the same story IDs.

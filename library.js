@@ -101,7 +101,7 @@ function showAtlas7(data,initial,globalView=false){
   const has=(i,t)=>graph7[i].mode==='make'?t.lots[i]?.from===t.id&&t.lots[i]?.q>=2:known7(t,i)
   const found=i=>world?ever.has(i):has(i,a)
   const studying=i=>world?work.has(i):a.busy.has(i)
-  const status=i=>found(i)?world&&!live.has(i)?'失传':'已发现':studying(i)?'研究中':world?'未发现':state(a,i)
+  const status=i=>found(i)?world&&!live.has(i)?graph7[i].shape>=0?'曾有记录':'失传':'已发现':studying(i)?'研究中':world?'未发现':state(a,i)
   const progress=ids=>{
    let x=0,y=0,r=0
    for(const i of ids){if(found(i))x++;if(dual&&has(i,b))y++;if(studying(i))r++}

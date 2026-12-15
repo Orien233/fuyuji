@@ -291,6 +291,7 @@ function wideTerrain(seed,progress=()=>{},revision=52){
   // Score sizable, well supplied valleys by separation and landmass.
   while(camps.length<3){
    let winner,rank=-Infinity
+   const valleys=[]
    for(let k=0;k<1200;k++){
     const o=(pick(sites,dice)??floor(N*dice()))+8, q=pos(o)
     if(!zone[o]||z[o]<4||z[o]===17||rain[o]<55)continue
@@ -304,7 +305,15 @@ function wideTerrain(seed,progress=()=>{},revision=52){
     if(cells.length<150)continue
     const score=gap/W+min(trees/110000,.21)+cells.length/2500+
       (camps.every(c=>zone[cell(c[0])]!==zone[o])?.16:0)
+    if(revision>=53)valleys.push({cells,q,gap,land:zone[o],quality:score-gap/W})
     if(score>rank){winner=cells;rank=score}
+   }
+   if(valleys.length){
+    const near=camps.length===1
+    const target=Math.max(W*.14,Math.max(...valleys.map(v=>v.gap))*(near?.43:.86))
+    const fit=v=>v.quality-Math.abs(v.gap-target)*4/W+
+     (near&&v.land===zone[cell(camps[0][0])]?.29:0)
+    winner=valleys.reduce((a,b)=>fit(a)>=fit(b)?a:b).cells
    }
    if(!winner)throw Error('未找到三处河谷')
    const camp=[]
