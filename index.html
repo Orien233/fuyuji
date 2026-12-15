@@ -3,8 +3,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 
-<title>浮屿纪 6.5　万国议会</title>
+<title>浮屿纪 6.6　万物有声</title>
 <style>
+#cue66{padding:8px;max-width:70%;background:#1b353c;color:#ffeac0;border:1px solid #ac8754;font:inherit}
 #trip65{position:fixed;z-index:4;right:18px;top:115px;background:#122d31ee;border:1px solid #c9fff14a;border-radius:12px;padding:7px 10px;color:#f7efd3;box-shadow:0 4px 16px #0314194d;font-size:12px;cursor:pointer}
 #trip65:not([hidden]){display:flex;flex-direction:column;gap:2px;width:224px;height:auto}
 #trip65 canvas{display:block;image-rendering:pixelated}
@@ -197,5 +198,5 @@ body[data-era="7"] :is(#time,#layers,#tools){background-image:radial-gradient(#e
 <button id="torch" data-i="eye" title="显示界面" class="glass"></button><div id="shade" hidden><div class="glass" id="dialog" role="dialog" aria-modal="true"><div class="head spread"><span id="title"></span><button title="关闭" id="dismiss" data-i="x"></button></div><div id="contents"></div></div></div>
 <input id="import" type="file" accept=".json,.gz,application/json,application/gzip" hidden><div class="glass" id="toast">正在绘制海岸…</div>
 
-<div id="birth"><article><h1>浮屿纪</h1><canvas id="globe5" width="192" height="126"></canvas><div class="spread"><span id="stageName">准备世界</span><b id="percent">0%</b></div><div class="track"><i id="advance"></i></div><button onclick="document.getElementById('globe5').hidden=true">跳过动画</button></article></div><script src="./common.js"></script><script src="./app.js"></script><script src="./sound.js"></script>
+<div id="birth"><article><h1>浮屿纪</h1><canvas id="globe5" width="192" height="126"></canvas><div class="spread"><span id="stageName">准备世界</span><b id="percent">0%</b></div><div class="track"><i id="advance"></i></div><button onclick="document.getElementById('globe5').hidden=true">跳过动画</button></article></div><script src="./common.js"></script><script src="./resident.js"></script><script src="./app.js"></script><script src="./sound.js"></script>
 <script>if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js')</script></body></html>

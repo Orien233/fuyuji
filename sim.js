@@ -1013,8 +1013,6 @@ function accounts(){
  if(u.id!=n.cap){
  provincialPressure(u,t,n)
 
-
-
  }
  }
  devolve(n,towns)
@@ -1349,9 +1347,18 @@ function assign(p,t){
   }
   if(!t.urban&&!t.digital&&t.raw&&rand()<.39){let a=supplyPoint(p,t,t.raw);if(a)add(a.k,'采集'+a.k,56+kind*21,'公仓缺少'+a.k,a,a.i)}
   let b=t.site>=0?s.buildings[t.site]:null;
-  if(b&&!done(b))add('build','修建'+plans[b.to??b.type].name,46+kind*26,b.reason,b,b.id);
+  if(b&&!done(b)&&(!work?.on||(p.id+tday())%4===0||p.role===1))add('build','修建'+plans[b.to??b.type].name,46+kind*26,b.reason,b,b.id);
   if(project&&!project.pause)add('study','钻研'+techName(project.d,project.l),53+cur*27,project.why,work||t);
-  if(work&&done(work)&&p.profession!='退休居民')add('work',p.profession+'　'+plans[work.type].name,40+care*18,'用劳动换取收入',work,work.id);
+  if(work&&done(work)&&p.profession!='退休居民'){
+   if(!work.on){
+    const open=buildings[t.id].filter(b=>b.on&&done(b)&&!isHome(b))
+    work=open.find(b=>plans[b.type].d===p.role)||(open.length?open[(p.id+tday())%open.length]:null)
+   }
+   if(work?.on){
+    const plant=plans[work.type],task=soundCues[plant.name]?.label||'当班'
+    add('work',task+' · '+plant.name,(t.urban?55:41)+care*18,'为下一批'+plant.output[0][0]+'出力，领取工钱',work,work.id)
+   }
+  }
   if(!t.hiddenFaith&&t.religion>=0&&p.religion==t.religion){
    let rite=(tday()+t.religion)%6==0,urgent=t.war||t.unrest>.68;
    let pull=(rite?35:urgent?23:10)+p.values[0]*(rite?40:32)+t.faith*6-(tday()-(p.prayer??-60)<3?30:0);
@@ -1365,7 +1372,7 @@ function assign(p,t){
  let a=t&&dist(t,p)>20?t:freeSpot(p,9+bold*8);
  add('explore',a===t?'返回聚落':'探查附近',20+cur*20,'观察水源和新的物产',a);
  choices.sort((a,b)=>b.v-a.v);p.choices=choices.slice(0,4);
- p.job=choices[0];p.start=s.t;p.ox=p.x;p.oy=p.y;p.face=Math.sign(p.job.x-p.x)||p.face;
+ p.job=choices[0];if(p.job.k==='work')p.work=p.job.ref;p.start=s.t;p.ox=p.x;p.oy=p.y;p.face=Math.sign(p.job.x-p.x)||p.face;
  p.path=[];p.cursor=0
 }
 function finish(p){
@@ -1393,7 +1400,13 @@ function finish(p){
    b.helpers[p.id]=1;if(--b.left<=0)complete(t,b,p);p.result=done(b)?"落成":"施工 · 余"+b.left;p.rep++;voice(p,'build')
   }
  }else if(k=='study'&&t){let r=t.projects.find(r=>r.leader==p.id);if(r&&!r.pause)r.progress+=.13;p.exp[p.role]++;voice(p,'study')}
- else if(k=='work'&&t){p.money++;p.exp[p.role]++;p.rep+=.08;let b=s.buildings[ref];if(b)b.labor+=.6+p.dress.comfort*.004}
+ else if(k=='work'&&t){
+  const b=s.buildings[ref]
+  if(b?.on&&done(b)&&b.town===t.id){
+   p.money++;p.exp[plans[b.type].d]++;p.rep+=.08;b.labor+=.6+p.dress.comfort*.004
+   p.result='工钱 +1'
+  }
+ }
  else if(k=='rest'){p.hp=min(100,p.hp+5);p.energy=100}
  else if(k=='faith'&&t){p.prayer=tday();p.values[0]=clamp(p.values[0]+.003);t.unrest=max(0,t.unrest-.003);voice(p,'chant')}
  else if(k=='explore'&&t){t.obs[4]+=.03;t.obs[2]+=.06;p.exp[4]++}
@@ -1547,7 +1560,7 @@ let reported=-1,knownCount=-1,routeN=0,lastPhase=-1,viewMode=0,watch=null,replic
  
 function publish(full=false,stopAt){
  let changed=full||lastPhase!==floor((s.t-12)/24);lastPhase=floor((s.t-12)/24);
- let overview={stopAt,seed:s.seed,t:s.t,weather:s.weather,event:s.event,stats:s.stats,log:s.log.slice(0,7),count:total5(),samples:active.length,heat:s.heat,fallen:s.fallen,grief:s.grief,discovered:Object.keys(s.tech).length,
+ nightPositions();let overview={stopAt,seed:s.seed,t:s.t,weather:s.weather,event:s.event,stats:s.stats,log:s.log.slice(0,7),count:total5(),samples:active.length,heat:s.heat,fallen:s.fallen,grief:s.grief,discovered:Object.keys(s.tech).length,
   people:active.map(projectedPerson),legacy:s.legacy,recentScore:s.archive.slice(-10).filter(e=>['星海','复兴','衰落','革命','世界线','丰收','改制'].includes(e.tag)).map(e=>[e.id,e.tag]),lastStory:s.archive.at(-1),
   trips:journeys,sounds:audio.slice(-18),moves:s.moves,cargo:s.cargo,issues:s.issues.filter(v=>!v.end),
   follow:focus>=0?s.people[focus]:null};
@@ -1590,9 +1603,36 @@ onmessage=e=>{
  }catch(e){postMessage({type:'error',msg:e.message,stack:e.stack})}
 }
 
+// Build the bivouac only when drawing a night frame. No changes to simulation RNG.
+let bivouacs=new Map()
+function nightPositions(){
+ bivouacs.clear()
+ if(!night(s.t))return
+ const shift=(s.t%D>=39?0:1),evening=days(s.t-12)
+ for(const t of s.towns){
+  const group=regions[t.id].filter(p=>!p.job&&!t.soldiers?.includes(p.id)&&!done(s.buildings[p.home]||{}))
+  if(!group.length)continue
+  const adults=group.filter(p=>age(p)>=28&&age(p)<188&&p.hp>35)
+  const guard=group.length>1&&adults.length?adults[(evening*2+shift+t.id)%adults.length]:null
+  let index=0
+  for(const p of [guard,...group.filter(q=>q!==guard)]){
+   if(!p)continue
+   let q=t
+   while(index<100){
+    const i=index++,row=floor(i/5),col=[0,-1,1,-2,2][i%5]
+    const x=t.x+col*5+(row%2?2:0),y=t.y+4+(row%2?-1:1)*floor((i+5)/10)*4+round(sin(i*13+t.id))
+    if(x<1||x>=W-1||y<1||y>=H-1||m.z[y*W+x]<3||m.zone[y*W+x]!==m.zone[cell(t)])continue
+    if((m.z[y*W+x-1]<3||m.z[y*W+x+1]<3))continue
+    if(buildings[t.id].some(b=>abs(b.x-x)<3&&abs(b.y-y)<2))continue
+    q={x,y};break
+   }
+   bivouacs.set(p.id,{x:q.x,y:q.y,pose:p===guard?'guard':'mat'})
+  }
+ }
+}
 function inside(p){
- if(p.job&&['work','study','rest','shop'].includes(p.job.k)&&s.t-p.start>=min(17,3+dist(p,p.job)*.44)){
- let b=p.job.k=='work'?s.buildings[p.job.ref]:s.buildings[p.work];
+ if(p.job&&['rest'].includes(p.job.k)&&s.t-p.start>=min(17,3+dist(p,p.job)*.44)){
+  let b=s.buildings[p.home];
  if(b&&done(b)&&b.x==p.job.x&&b.y==p.job.y)return b.id
  }
  if(!p.job&&night(s.t)&&done(s.buildings[p.home]||{}))return p.home;
@@ -1600,7 +1640,7 @@ function inside(p){
 }
 function projectedPerson(p){
  let x=p.x,y=p.y,walk=false;
- if(!watch?.quick&&p.job&&s.t>=p.start&&(!watch||focus==p.id||dist(p,watch)<watch.range+55)){
+ if((!watch?.quick||s.t-p.start>=17||focus===p.id)&&p.job&&s.t>=p.start&&(!watch||focus==p.id||dist(p,watch)<watch.range+55)){
   let f=clamp((s.t-p.start)/max(3,min(17,3+dist(p,p.job)*.44)));
   if(f>=1){x=p.job.x;y=p.job.y}else{
    let i=cell(p),q=cell(p.job),key=i*N+q;
@@ -1612,6 +1652,13 @@ function projectedPerson(p){
    }
   }
  }
+ const site=p.job?.k==='work'?s.buildings[p.job.ref]:null
+ const cue=site?.on?soundCues[plans[site.type].name]:null
+ const camp=bivouacs.get(p.id)
+ let pose=camp?.pose||(!walk&&cue?'shift':''),sound=camp?(pose==='guard'?'守夜':s.t%D===39?'草席':null):cue?.source||({share:'分食',study:'翻页',learn:'翻页',chat:'闲谈',build:'建屋',木材:'伐木营',浆果:'果园',鲜鱼:'渔棚',石料:'采石场'})[p.job?.k]
+ if(p.home>=0&&walk&&s.t%D<=13)sound='木门'
+ if(camp){x=camp.x;y=camp.y}
+ if(pose==='shift'){y+=1;x+=(p.id%3-1)*.7}
  let interior=inside(p),army=townOf(p)?.soldiers?.includes(p.id);
  if(interior>=0){x=s.buildings[interior].x;y=s.buildings[interior].y}
  if(army){
@@ -1619,6 +1666,6 @@ function projectedPerson(p){
  let f=clamp((s.t/D-r.started)/18)*.49,o=pos(r.road[floor((p.town==r.a?f:1-f)*(r.road.length-1))]);
  x=o.x+p.id%3;y=o.y+p.id%2;walk=f<.49;interior=-1
  }}
- return {id:p.id,x,y,inside:interior,army,profession:p.profession,style:p.style,item:p.dress.item,trim:p.dress.trim,dyed:p.dress.dyed,worn:p.dress.bag[p.dress.item]<19,rich:p.money>8,faith:p.religion,name:p.name,age:age(p),role:p.role,town:p.town,face:p.face,action:p.job?.title,result:s.t-p.resultAt<7?p.result:"",k:p.job?.k,issue:p.issue,strike:p.strike,say:s.t-p.said<4?p.say:'',walk}
+ return {id:p.id,x,y,inside:interior,army,profession:p.profession,style:p.style,look:p.look,item:p.dress.item,trim:p.dress.trim,dyed:p.dress.dyed,worn:p.dress.bag[p.dress.item]<19,rich:p.money>8,faith:p.religion,name:p.name,age:age(p),role:p.role,town:p.town,face:p.face,pose,sound,action:camp?(pose==='guard'?'巡夜':'草席安睡'):p.job?.title,result:!camp&&s.t-p.resultAt<7?p.result:"",k:p.job?.k,issue:p.issue,strike:p.strike,say:s.t-p.said<4?p.say:'',walk}
 }
 

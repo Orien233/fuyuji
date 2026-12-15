@@ -63,22 +63,6 @@ function peak(w,h){
  return c.canvas
 }
 
-function person(c,p,x,y,walk,t,o=outfit(p)){
- c.save();c.translate(round(x),round(y));c.scale(p.face||1,1);
- let i=p.style,s=walk?floor(t*6)%2:0,b=walk?s:sin(t*2+i)>.84?1:0;
- const pal=['#302437',hair[i],['#ffc499','#f7b584','#d99464'][i%3],coats[i],'#fff2c5','#623e33','#fff8e1','#e78862','#e4a548','#423044','#ffffff80','#230e263f'];
- let h=['....1111..../..11111111../.1111111111./.1111.11111./.11....11.1./.1........1.','..11..11..../.1111111111./111111111111/111111111111/11111..11111/11........11/11........11/11........11/11........11/11........11','.....11..1../..111111111./.11111111111/11111111111./.111111...1./.11.......1.','...111111.../..11111111../.1111111111./111111111111/1111..111111/111.......11/11........11/11........11'][i%4];
- let rows=h.split('/');for(let j=0;j<rows.length;j++)for(let k=0;k<12;k++)if(rows[j][k]=='1')rect(c,k-7,j-21-b,3,3,pal[0]);
- stamp(c,-4,-6,'..000000../.03333330./0233333320/0b335533b0/.00000000.',pal);
- rect(c,-3,-2+s,3,2,pal[0]);rect(c,1,-2-s,3,2,pal[0]);
- stamp(c,-6,-20-b,'...000000.../..01111110../.0111111110./.0111111110./.0122222210./.0222222220./022220222020/072220222020/.0222222220./..07722220../...000000.../..03344330../.0343333330./.0b33333b30./.0223553220./..00000000.',pal);
- stamp(c,-6,-20-b,h,pal);
- rect(c,-3,-18-b,3,1,'#fff0ba45');rect(c,-4,-17-b,2,1,'#fff0ba45');rect(c,-2,-12-b,2,1,pal[7]);
- if(i%4==1){rect(c,-6,-17-b,12,1,pal[3]);rect(c,-6,-17-b,2,2,pal[4])}
- if(i%4==3){oval(c,-4,-20-b,3,3,pal[0]);oval(c,-4,-20-b,2,2,pal[1]);rect(c,-5,-19-b,4,1,pal[3])}
- if(i%4==2){rect(c,-6,-17-b,12,2,pal[3]);rect(c,-6,-16-b,12,1,pal[11])}
- tailor(c,p,o,b);c.restore()
-}
 function logo(){
  let c=$('logo').getContext('2d');
  for(let k=0;k<8;k++)oval(c,15,21+k,14-k*1.7,3,k<2?'#623e35':'#975232');
@@ -274,67 +258,6 @@ function weatherDots(q){
  }return a
 }
 
-
-const dyes=words('#c0543c #287398 #437759 #a76b29 #6e558a #b34853 #236a72 #46598d #94703a'),threads=words('#ffe8b5 #fff8de #71e1d3 #ffcf5a #b6b9ec #a6e48d');
-function outfit(p){
- let t=v?.towns[p.town],d=p.dress,j=p.item||d?.item||'草衣',r=p.role,style=p.style,born=p.age??days((p.dead||tick)-p.born),child=born<28;
- let kind=p.k||p.job?.k,rite=kind=='faith',boat=t?.biome==14||t?.type=='河港',cold=t?.temp<=8,rain=t?.sky=='阵雨',sun=t?.temp>29,modern=t&&(t.grid||t.lv[9]>=8);
- let trim=p.trim??d?.trim??(p.id%9),worn=p.worn??(d?.bag[j]<19),wealth=(p.rich??p.money>8)||p.dyed||d?.dyed;
- let clan=t?.custom??(p.id%6),tone=t?.color||coats[style],faith=p.faith??p.religion;
- let base=rite?dyes[((faith||0)+9)%9]:j=='草衣'?['#b4874a','#9f6a3d','#a38948','#896440'][trim%4]:j=='皮袄'?'#774738':j=='保暖衣'?'#404968':j=='雨披'?'#689657':j=='防护服'?'#b06637':modern?['#486383','#57764f','#84536c','#317b87'][clan%4]:dyes[(trim+clan)%9];
- let coat=modern&&r==6?'#f4f4dc':base,edge=wealth?'#ffcd55':threads[clan],hood=cold&&['保暖衣','皮袄'].includes(j),cape=rain&&j=='雨披',nightHome=!kind&&isNight();
- let key=[p.profession,style,r,j,trim,clan,tone,child,modern,rite,faith%9,hood,cape,sun,worn,!!wealth,boat,nightHome,kind=='explore',p.id%4].join('.');
- return {coat,edge,clan,tone,r,child,hood,cape,modern,rite,worn,wealth,sun,boat,nightHome,j,key}
-}
-function tailor(c,p,o,b){
- let {coat,edge,clan,tone,r,child,hood,cape,modern,rite,worn,wealth,sun,boat,nightHome,j}=o;
- let ink='#322637',paper='#fff2c7',bronze='#d49245',dark='#563b38';
- const R=(x,y,w,h,k)=>rect(c,x,y-b,w,h,k);
- R(-3,-10,7,6,coat);R(-3,-5,7,1,tone);R(-3,-9,1,4,'#ffffff36');R(2,-9,2,5,'#261b333f');
- if(clan%3==0){R(-2,-10,1,2,edge);R(-1,-8,1,4,edge)}
- else if(clan%3==1){R(-3,-10,7,1,edge);R(0,-9,1,5,ink)}
- else{for(let i=0;i<5;i++)R(-3+i,-10+i,2,1,edge)}
- R(-4,-4,8,1,dark);if(wealth)R(0,-5,2,2,'#ffd35a');
- if(worn){R(-3,-7,2,2,'#795146');R(-2,-6,1,1,paper)}
- if(cape||hood){R(-6,-10,12,3,hood?paper:'#6a8652');R(-6,-7,2,5,coat);R(4,-7,2,5,coat)}
- if(nightHome&&!hood&&!cape){R(-4,-10,8,2,tone);return}
- if(rite){
-  R(-7,-23,14,4,ink);R(-6,-23,12,3,coat);R(-5,-21,10,1,edge);R(-2,-25,4,4,edge);R(-1,-24,2,2,coat);
-  R(-5,-10,2,8,edge);R(3,-10,2,8,edge);R(-1,-8,2,2,paper);return
- }
- if(!child){
-  if(r==1||r==9){R(-3,-8,7,5,r==1?'#854337':'#594440');R(-2,-7,5,1,bronze);R(0,-6,1,1,edge)}
-  if(r==2||r==3||r==9){R(-5,-9,2,6,modern?'#ffc43d':bronze);R(3,-9,2,6,modern?'#ffc43d':bronze)}
-  if(r==4||r==8||p.k=='explore'){R(-8,-11,4,9,ink);R(-7,-10,3,7,bronze);R(-8,-8,4,1,paper);R(-4,-9,2,5,dark)}
-  if(r==5){R(-4,-10,8,2,'#49b2ce');R(1,-9,2,5,paper)}
-  if(r==6){R(-4,-10,8,6,paper);R(-2,-8,5,1,'#d4433b');R(0,-10,1,5,'#d4433b')}
-  if(r==7||r==10){R(3,-9,4,6,dark);R(4,-9,3,5,r==10?'#f4c55b':paper);R(4,-7,3,1,bronze)}
-  if(r==11){R(-5,-10,10,2,'#8b3651');R(-1,-9,2,2,'#f6c350')}
- }
- if(hood||cape){
-  R(-8,-20,3,9,coat);R(5,-20,3,9,coat);R(-6,-23,12,4,coat);R(-6,-20,12,2,hood?paper:edge);R(-5,-23,8,1,'#ffffff70')
- }else if(child){R(-5,-20,10,2,tone);R(3,-22,3,3,edge)}
- else if(r==0||r==5||sun&&!modern){
-  R(-10,-20,20,2,ink);R(-9,-21,18,2,'#df9e48');R(-6,-23,12,3,'#edb85a');R(-3,-25,6,3,'#ffe58c');R(-6,-21,12,1,r==5?'#3c8997':tone)
- }else if([1,2,3,9].includes(r)){
-  let k=modern?'#ffbb39':r==2?'#776456':tone;R(-7,-22,14,4,ink);R(-5,-24,10,5,k);R(-6,-21,13,3,k);R(-4,-23,5,1,'#fff2ab');R(-7,-19,15,1,dark);
-  if(r==2){R(-2,-23,5,5,dark);R(-1,-22,3,3,'#fff79c')}
- }else if(r==6){R(-5,-23,10,4,paper);R(-1,-24,1,5,'#e44b42');R(-3,-22,5,1,'#e44b42')}
- else if(r==7||r==11){R(-7,-23,14,3,ink);R(-5,-21,10,3,modern?'#325173':'#532f48');R(-1,-20,2,2,edge);R(6,-22,1,5,edge)}
- else if(modern||boat){R(-6,-22,12,4,coat);R(-6,-20,15,2,edge);R(-1,-22,3,2,tone)}
- else{R(-6,-19,12,2,tone);R(-7,-20,3,3,edge)}
-}
-function actor(c,p,t){
- let o=outfit(p),a=p.walk?floor(t*6)%2:sin(t*2+p.style)>.84?1:0;
- let key=o.key+'/'+p.face+'/'+Number(p.walk)+'/'+a;
- if(!actorCache.has(key)){
-  if(actorCache.size>=(mobileCPU()?320:750))actorCache.delete(actorCache.keys().next().value);
-  let r=canvas(26,32);person(r,p,13,28,p.walk,t,o);actorCache.set(key,r.canvas)
- }
- c.drawImage(actorCache.get(key),-13,-28)
-}
-
-
 let pavement,roadKey,glowReady=false;
 function roadsBelow(c,visible,x,y,w,h){
  if(onScreenRoads.length<75)return avenueTiles(c,visible);
@@ -503,37 +426,6 @@ function traffic(c,t){
   procession(c,j,anim,u.x*8,u.y*8,v.towns[j.a].flag,u.dir)
  }
 }
-function gestures(c,p,t){
- if(!p.k||p.army||p.age<28||scale<1.1)return
- c.save();c.scale(p.face||1,1)
- let wave=sin(t*5+p.id),swing=p.walk?0:wave,up=round(4*swing)
- const arm='#f9c790',wood='#80512f',metal='#ccdee2'
- if(p.walk){
-  rect(c,-8,-11,5,7,wood);rect(c,-8,-10,5,2,'#e1b56e')
-  if(fx)rect(c,-7-wave*4,-1,4,1,'#f1dfb4ad')
- }
- if(['木材','石料','build','work'].includes(p.k)){
-  rect(c,3,-10+up,5,3,arm)
-  c.save();c.translate(7,-9+up);c.rotate(.58+swing*.85)
-  rect(c,0,-10,2,13,wood);rect(c,-2,-11,8,3,metal);rect(c,3,-10,3,3,'#859cac');c.restore()
-  if(!p.walk){
-   rect(c,10,-4,8,4,p.k==='木材'?wood:'#7d8989')
-   if(fx&&wave>.4)for(let i=0;i<3;i++)rect(c,11+i*4,-3-wave*(i+3),2,2,'#ffe5ac')
-  }
- }else if(p.k==='鲜鱼'){
-  for(let i=0;i<14;i++)rect(c,4+i,-9-i*.8+up*.4,2,2,'#c89552')
-  if(!p.walk){rect(c,18,-19+up*.4,1,19-up*.4,'#fff8d6');oval(c,18,-1,4+wave*2,1,'#bcefff')}
- }else if(p.k==='浆果'||p.k==='share'){
-  rect(c,4,-9+up,5,2,arm);rect(c,6,-10+up,3,3,'#ef6849')
-  rect(c,6,-4,7,4,'#e4a250');rect(c,5,-5,9,2,'#ffe3a6')
- }else if(p.k==='study'||p.k==='learn'){
-  rect(c,4,-12,9,6,'#fff1c7');rect(c,8+wave,-12,1,6,wood)
- }else if(p.k==='chat'||p.k==='rally'){
-  rect(c,4,-12+up,3,6,arm)
-  if(!p.walk)for(let i=0;i<3;i++)rect(c,6+i*3,-19+sin(t*4+i),2,2,'#fff7bf')
- }else if(p.k==='explore')rect(c,6,-16,1,17,wood)
- c.restore()
-}
 function kitSprite(c,x,y,side,tier,beat){
  c.save();c.translate(x,y);c.scale(-side,1)
  const shaft='#a7784c',edge=tier===4?'#90f7fb':'#f9edc5'
@@ -581,14 +473,6 @@ function councilPanel(data,id){
  }).join(''):''
 }
 
-
-
-
-
-
-
-
-
 function resize(){
  if(!innerWidth||!innerHeight)return;vw=innerWidth;vh=innerHeight;dpr=min(devicePixelRatio||1,quality()==2?1:quality()?1.25:vw<761?1.5:2,Math.sqrt(4500000/(vw*vh)));lastView='';world.width=vw*dpr;world.height=vh*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.imageSmoothingEnabled=false
 }
@@ -616,7 +500,7 @@ function island(reset=true){actorCache.clear();frame=canvas(2,2);
  atlasImage=map;atlas.putImageData(map,0,0);if(reset)homeView()
 
 }
-function homeView(){if(!geo)return;cx=geo.origin.x;cy=geo.origin.y;scale=clamp(min(vw/376,vh/246),2.15,3.6);tracking=false;camera()}
+function homeView(){if(!geo)return;const origin=v?.towns?.[0]||geo.origin;cx=origin.x;cy=origin.y+3;scale=clamp(min(vw/376,vh/246),2.15,3.6);tracking=false;camera()}
 function camera(){
  let side=!$('detail').hidden&&vw>760?170:0,up=!$('detail').hidden&&vw<=760?vh*.19:0;
  if(tracking&&selected){let p=interp(selected);cx=p.x;cy=p.y}
@@ -912,12 +796,13 @@ function render(t){
  if(!coarse){landmarks(c,inView,t);scenes(c,inView,t)}traffic(c,t);let spots={};const travelling=new Set(voyages.filter(j=>j.crew.length&&anim-j.start<j.duration*.96).flatMap(j=>j.crew))
  for(let p of spatial(peopleBins,19)){
  if(travelling.has(p.id)&&!p.army&&p.id!==pid)continue;
- if(days(tick)>90&&scale<2.6&&v.samples>45&&p.id!=pid&&!p.army&&p.profession!='巡警'&&p.k!='rally'&&v.towns[p.town]?.representatives>14&&randCell(p.id,seed+floor(days(tick)/48))>.44)continue;
- if(p.inside>=0||fast()&&days(tick)>90&&p.id!=pid&&!p.army)continue;
-  let u=interp(p),x=round(u.x*8),y=round(u.y*8);if(!inView(x,y,42))continue;
+ if(!p.pose&&days(tick)>90&&scale<2.6&&v.samples>45&&p.id!=pid&&!p.army&&p.profession!='巡警'&&p.k!='rally'&&v.towns[p.town]?.representatives>14&&randCell(p.id,seed+floor(days(tick)/48))>.44)continue;
+ if(p.inside>=0||!p.pose&&fast()&&days(tick)>90&&p.id!=pid&&!p.army)continue;
+  let u=interp(p),x=round(u.x*8),y=round(u.y*8);if(p.pose==='guard'){x+=round(sin(t*.8)*9);y+=round(cos(t*1.6)*2);p={...p,face:cos(t*.8)>0?1:-1,walk:true}}
+  if(!inView(x,y,42))continue;
   if(coarse){rect(c,x-4,y-4,9,9,'#ffe286');continue}
   let id=cell(p),n=spots[id]||0;spots[id]=n+1;
-  x+=round(sin(n*2.39)*Math.sqrt(n)*11);y+=round(cos(n*2.39)*Math.sqrt(n)*8);
+  x+=round(sin(n*2.39)*Math.sqrt(n)*(p.pose==='shift'?22:11));y+=round(cos(n*2.39)*Math.sqrt(n)*(p.pose==='shift'?14:8));
   persons.push({x,y,p})
  }
  for(let a of persons.sort((a,b)=>a.y-b.y)){
@@ -925,9 +810,9 @@ function render(t){
   oval(c,a.x+1,a.y,8,2,'#142e3566');
   if(p.id===selected?.id||p.id===hover?.id){oval(c,a.x,a.y,10,4,'#fffac1');oval(c,a.x,a.y,9,3,'#41c69e')}
   c.save();c.translate(a.x,a.y);
-  let z=(p.age<28?.76:1)*(days(tick)>90&&v.count>70&&p.id!=selected?.id?.8:1);c.scale(z,z);
-  actor(c,p,t);if(p.army||p.profession=='巡警'){rect(c,-6,-21,12,4,p.army?v.towns[p.town].flag:'#385188');rect(c,-7,-18,14,2,'#25313c');rect(c,-1,-20,2,2,'#ffe68a')}
-  gestures(c,p,t)
+  let z=(p.age<28?.76:1)*(!p.pose&&days(tick)>90&&v.count>70&&p.id!=selected?.id?.8:1);c.scale(z,z);
+  actor(c,p,t)
+
   if(p.strike>tick){rect(c,-9,-24,1,16,'#8b6043');rect(c,-14,-28,11,7,'#fae5ae');rect(c,-12,-25,7,2,'#c23332')}
   if(p.issue){rect(c,7,-24,2,4,'#ff5d3a');rect(c,7,-19,2,2,'#ffe36e')}
   c.restore()
@@ -946,6 +831,7 @@ function render(t){
 }
   for(let b of objects){let a=screen(b),u=v.towns[b.town];if(b.state=='使用'&&(b.fire>tick||u.lit>randCell(b.id,seed)||b.type<5))halo(a.x,a.y-scale*9,max(4,(b.fire>tick?40:23)*scale),b.fire>tick?.55:.31)}
   if(!quality())for(let a of persons)halo(ox+a.x*scale,oy+(a.y-7)*scale,15*scale,persons.length>24?.083:.16);
+  for(const a of persons)if(a.p.pose==='guard')halo(ox+(a.x+a.p.face*8)*scale,oy+(a.y-19)*scale,36*scale,.65)
   for(let b of objects){let a=screen(b),u=v.towns[b.town];if(b.state=='使用'&&u.grid&&u.lit>randCell(b.id,seed)&&!coarse){
     let ht=b.type>=5&&b.type<=7?23+16*(b.type-5):7;
     for(let i=4;i<=ht;i+=6)rect(ctx,a.x-(b.id%2?7:-4)*scale,a.y-(i+2)*scale,scale*2.5,scale*2,'#ffc3518f')
@@ -992,12 +878,13 @@ function render(t){
  const fronts=v.routes.filter(r=>r.war!=null&&r.road?.length).map(r=>screen(pos(r.road[floor(r.road.length/2)])))
  let taken=[];let maxLabels=vw<650?2:scale>=3?6:4;
  if(layer>=3||layer==1||document.body.classList.contains('zen'))maxLabels=0;
- persons.sort((a,b)=>Number(b.p.id==selected?.id||b.p.id==hover?.id)-Number(a.p.id==selected?.id||a.p.id==hover?.id));
+ const priority=p=>p.id===pid||p.id===hover?.id?4:p.pose==='guard'?3:p.pose==='shift'?2:1
+ persons.sort((a,b)=>priority(b.p)-priority(a.p));let napping=0
  for(let {x,y,p} of persons){
-  let a=ox+x*scale,b=oy+y*scale,ly=b-(p.age<28?20:24)*scale-12,hot=p.id==selected?.id||p.id==hover?.id;
-  let print=hot||!fronts.some(u=>abs(u.x-a)<60*scale&&abs(u.y-ly)<65*scale)&&labels&&a>23&&a<vw-23&&ly>(vw<760?107:80)&&ly<vh-72&&!(a<217&&ly<155)&&scale>=1.2&&taken.length<maxLabels&&!taken.some(o=>abs(o.a-a)<152&&abs(o.ly-ly)<67);
-  hits.push({x:a,y:b,ly,p,print});if(!print)continue;taken.push({a,ly});
-  tag(ctx,a,ly,p.name+(scale>=1.8&&(p.result||p.action)?' · '+(p.result||(p.walk?'去':'')+p.action.slice(0,6)):''),hot?'#14363a':'#fff',hot?'#a8f6cf':p.issue?'#913c37ee':'#112936dc');
+  let a=ox+x*scale,b=oy+y*scale,ly=b-(p.pose==='mat'?12:p.age<28?20:24)*scale-12,hot=p.id==selected?.id||p.id==hover?.id;
+  let print=hot||(p.pose!=="mat"||napping<1)&&!fronts.some(u=>abs(u.x-a)<60*scale&&abs(u.y-ly)<65*scale)&&labels&&a>23&&a<vw-23&&ly>(vw<760?107:80)&&ly<vh-72&&!(a<217&&ly<155)&&scale>=1.2&&taken.length<maxLabels&&!taken.some(o=>abs(o.a-a)<152&&abs(o.ly-ly)<67);
+  hits.push({x:a,y:b,ly,p,print});if(!print)continue;taken.push({a,ly});if(p.pose==='mat')napping++;
+  tag(ctx,a,ly,p.name+(scale>=1.8&&(p.result||p.action)?' · '+(p.result||(p.walk&&!p.pose?'去':'')+p.action.split(' · ')[0].slice(0,6)):''),hot?'#14363a':'#fff',hot?'#a8f6cf':p.issue?'#913c37ee':'#112936dc');
   if(!document.body.classList.contains('zen')&&p.say&&fx&&speed<=5&&(hot||!taken.some(z=>z.said))&&a>123&&a<vw-123&&ly>130){
    tag(ctx,a,ly-30,p.say.slice(0,22)+(p.say.length>22?'…':''),'#1d3a3a','#fff8dedf');taken.at(-1).said=true
   }
@@ -1235,7 +1122,7 @@ function start(n,data=null,slotId=null){
    let a=r.v;phase=performance.now();previous.clear();for(let p of v?.people||[])previous.set(p.id,p);
    if(r.geo){dimensions(a.legacy);geo=r.geo;island();$('toast').hidden=true;lastTime=phase}
    let init=!!r.geo,delta=!init&&a.stocks&&[...Object.keys(a.stocks),...Object.keys(a.cover)];
-   v=mergeView(a,init);geo.warm=v.heat;tick=a.t;enqueueTrips(a.trips,init);busy=false;if(delta)redrawForest(delta);
+   v=mergeView(a,init);geo.warm=v.heat;tick=a.t;enqueueTrips(a.trips,init);if(init&&!returnView)homeView();busy=false;if(delta)redrawForest(delta);
    if(init){$('birth').hidden=true;restoreCamera();initPool();redrawForest();booting=false;if(atHome||!db)toast('此方式不支持本地保存　请在设置中导出',6500);else if(!replayTo||replayTo<=tick)save('auto')}
    forecast(a);if(caught)pendingUI();
    if(storyStop&&skipTo&&a.stopAt){run=false;skipTo=0;let arrived=storyStop==='future';storyStop=false;carry=0;toast(a.stopAt.txt);if(arrived&&a.stopAt.town>=0){let q=v.towns[a.stopAt.town];closeProfile();cx=(q.beacon||q).x;cy=(q.beacon||q).y-3;scale=2.3;setLayer(0);camera()}}
@@ -1280,7 +1167,7 @@ let lastInspect=0;function inspect(){lastInspect=performance.now();
  let h='';
  if(tab===0){if(selected?.inside>=0)h+=item('室内',plans[v.buildings[selected.inside].type].name,'building',selected.inside);if(p.degree)h+=line('教育',p.degree);if(p.dress){let d=p.dress;h+=line(chips([d.item,'舒适 '+d.comfort]),muted('耐久 '+d.bag[d.item]+'%'))+'<details><summary>衣橱　'+d.source+'</summary>'+chips(Object.entries(d.bag).filter(([k,n])=>n).map(([k,n])=>k+' '+n+'%'))+muted('劳动效率 '+round(60+d.comfort*.4)+'%')+'</details>'}
   h+=personCulture(p,town);
-  if(!p.job&&!p.dead&&(!fast()&&night(tick)))h+=box('夜间休整　拂晓重新安排工作');let o=p.job||p.choices?.[0];if(o)h+=box(line('<b class="accent">'+o.title+'</b>',muted(clock(p.start)))+'<p>'+o.why+'</p>')+title(p.job?'决策评分':'最近一次决策')+p.choices.map(q=>line(q.title,muted(q.v+' 分'))+meter(q.v,'#6ac9ba')).join('');
+  if(!p.job&&!p.dead&&(!fast()&&night(tick)))h+=box(selected?.pose==='guard'?'在露宿地巡夜 · 午夜交班':selected?.pose==='mat'?'躺在草席上休息':'夜间休整　拂晓重新安排工作');let o=p.job||p.choices?.[0];if(o)h+=box(line('<b class="accent">'+o.title+'</b>',muted(clock(p.start)))+'<p>'+o.why+'</p>')+title(p.job?'决策评分':'最近一次决策')+p.choices.map(q=>line(q.title,muted(q.v+' 分'))+meter(q.v,'#6ac9ba')).join('');
   if(p.issue)h+=item(p.strike>tick?'正在停工':(v.issues.find(u=>u.id==p.issue)?.stage||'发生纠纷'),'查看原因','issues');
   if(town)h+=item(town.name,'观察聚落 ›','town',town.id);
   if(p.home>=0)h+=item('常住地',plans[v.buildings[p.home].type].name,'building',p.home);
@@ -1635,8 +1522,9 @@ function restoreCamera(){
  if(q){
   cx=q.x;cy=q.y;scale=q.scale;camera();setLayer(q.layer);setSpeed(q.speed);run=q.run;
   if(q.pid>=0&&v.people.some(p=>p.id==q.pid)){selectPerson(q.pid);tab=q.tab;tracking=q.tracking;scale=q.scale}
+  const savedVolumes=migrateVolumes(q.volumes)
   defaults.forEach((d,i)=>{
-   volumes[i]=Number.isFinite(q.volumes?.[i])?clamp(q.volumes[i]):d
+   volumes[i]=savedVolumes[i]
    if(i===defaults.length-1)studio?.refresh()
   })
   if(q.mode!=null)perfMode=q.mode;fx=q.fx??true;labels=q.labels??true;
@@ -1931,7 +1819,7 @@ function sheet5(id){
 sheet5('dialog');sheet5('detail');
 
 function settings(){
- show('世界与存档','<div class="spread">'+muted('浮屿纪 6.5　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
+ show('世界与存档','<div class="spread">'+muted('浮屿纪 6.6　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
  [['labels','居民姓名'],['fx','天气、飞鸟与对话气泡'],['autoSave','自动保存与离线补算']].map(([k,n],i)=>'<label class="item">'+n+'<input id="'+k+'" type="checkbox" '+([labels,fx,autoSave][i]?'checked':'')+'></label>').join('')+
  title('新世界')+'<label class="item">轻量地图　12,288 × 8,064<input type="checkbox" id="lite" '+((localRead('isle50:lite')??((navigator.deviceMemory||8)<=2))?'checked':'')+'></label>'+'<div class="row"><input type="number" min="1" id="seed" aria-label="世界种子" value="'+seed+'">'+btn('随机','dice')+btn('开启世界','new',0,'action primary')+'</div><p>保留原种子可以重演开局。开启新世界前，请保存想保留的进度。</p>'+
  title('存档')+'<div class="row">'+btn('保存副本','copy')+btn('导出','export')+btn('导入','import')+'</div><div id="saves"></div>'+title('观察方式')+'<p>拖动平移，滚轮或双指缩放。点击居民看决策与对话，点击建筑看生产与沿革。点左上角的数字查看居民、聚落和知识。点击日期快速推演，点缩略图跳转，空格暂停，H 隐藏界面。</p>','settings');
@@ -1996,7 +1884,7 @@ controls('tabs',['决策','记忆','关系','知识'],i=>{tab=i;$('detail').scro
  let b=document.createElement('button');b.title=title;b.setAttribute('aria-label',title);b.innerHTML='<canvas width="16" height="16"></canvas><span id="stat'+j+'"></span>';stamp(b.firstChild.getContext('2d'),1,2,...pix[[0,5,4][j]]);b.onclick=()=>read(['residents','cities','knowledge'][j]);$('stats').appendChild(b)
 });
 function hit(q){
- return hits.find(o=>(o.print&&abs(o.x-q.x)<23&&abs(o.ly-q.y)<13)||abs(o.x-q.x)<max(10,scale*7)&&q.y>o.y-22*scale&&q.y<o.y+5)?.p
+ return hits.find(o=>(o.print&&abs(o.x-q.x)<23&&abs(o.ly-q.y)<13)||abs(o.x-q.x)<max(10,scale*(o.p.pose==='mat'?14:7))&&q.y>o.y-22*scale&&q.y<o.y+5)?.p
 }
 function building(q){
  if(chartMode)return;

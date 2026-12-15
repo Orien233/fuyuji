@@ -17,6 +17,67 @@ async function main(){
  await page.screenshot({path:'.check-early.png'})
  console.log(await page.evaluate(async()=>{await $('sound').onclick();mixer(); return [document.title,v.towns.length,playing,studio.channels.length,document.querySelectorAll('[data-bus]').length]}))
  await page.screenshot({path:'.check-desktop.png'})
+ await page.evaluate(()=>{
+  if(studio.channels.length!==16||studio.sends.length!==16||document.querySelectorAll('[data-bus]').length!==16)throw Error('mixer size')
+  for(const n of [16,24,38]){
+   const a=migrateVolumes(Array(n).fill(0))
+   if(a.length!==16||a.some(Boolean))throw Error('muted legacy mix')
+  }
+  const p={...v.people[0],walk:true,k:'explore',pose:'',age:35},g=canvas(64,64)
+  g.translate(30,38);actorCache.clear()
+  actor(g,p,0)
+  const size=()=>actorCache.size
+  const before=size()
+  p.look={hat:'medic'}
+  actor(g,p,0);const hatCount=size()
+  p.look.haircut=(p.style+1)%4;actor(g,p,0)
+  if(hatCount>before+1||size()!==hatCount+1)throw Error('linked appearance caches')
+  const after=size();p.face=-1;p.walk=false;actor(g,p,0)
+  if(size()!==after)throw Error('pose in clothing cache')
+ })
+ await page.click('#listen66 summary')
+ await page.selectOption('#cue66','铁矿井')
+ await page.click('#play66')
+ await page.waitForFunction(()=>$('heard').textContent.includes('铁矿井'))
+ if(!process.argv[2]){
+  const result=await page.evaluate(async()=>{
+   const cues=Object.values(soundCues),hz=12000,slot=hz*3
+   const peaks=[]
+   for(let offset=0;offset<cues.length;offset+=10){
+   const batch=cues.slice(offset,offset+10)
+   const ctx=new OfflineAudioContext(1,slot*batch.length,hz),rig=audioWorld(ctx)
+   rig.master.gain.value=.94
+   for(const [i,q] of batch.entries())rig.renderCue(q,i*3+.05,0,1)
+   const samples=(await ctx.startRendering()).getChannelData(0)
+   peaks.push(...batch.map((q,i)=>{
+    let peak=0
+    for(let k=i*slot;k<(i+1)*slot;k++)peak=max(peak,abs(samples[k]))
+    if(!(peak>.0001&&peak<.95))throw Error(q.source+' peak '+peak)
+    return peak
+   }))
+   }
+   return [peaks.length,min(...peaks),max(...peaks)]
+  })
+  console.log('offline voices and peak range',result)
+  if(process.env.ISLE_DEMO==='1'){
+   const pcm=await page.evaluate(async()=>{
+    const keys=['铁矿井','煤井','伐木营','锯木坊','水车坊','陶坊','纺织坊','竹林','雨落林间']
+    const ctx=new OfflineAudioContext(1,keys.length*24000*2,24000),rig=audioWorld(ctx)
+    rig.master.gain.value=.94
+    keys.forEach((key,i)=>rig.renderCue(soundCues[key],2*i+.1,0,1))
+    const samples=(await ctx.startRendering()).getChannelData(0)
+    return Array.from(samples,x=>round(clamp(x*3,-1,1)*32767))
+   })
+   const wav=Buffer.alloc(44+pcm.length*2)
+   wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8)
+   wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22)
+   wav.writeUInt32LE(24000,24);wav.writeUInt32LE(48000,28);wav.writeUInt16LE(2,32)
+   wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(pcm.length*2,40)
+   pcm.forEach((v,i)=>wav.writeInt16LE(v,44+i*2))
+   fs.mkdirSync('docs',{recursive:true});fs.writeFileSync('docs/slow-work.wav',wav)
+  }
+ }
+ await page.click('#listen66 summary')
  await page.click('[data-room="1"]')
  await page.evaluate(()=>document.querySelector('#napMin').closest('details').open=true)
  await page.click('#keepMix')
@@ -33,14 +94,26 @@ async function main(){
  await page.uncheck('#lullaby')
  await page.click('[data-preset="原野"]')
  await page.click('#loadMix')
- console.log('saved',await page.evaluate(()=>[roomId,volumes[16]]))
+ await page.evaluate(()=>{if(roomId!==1||volumes.length!==16||volumes[5]!==.43)throw Error('mix restore')})
  await page.click('#dimView')
  await page.click('#veil')
  await page.evaluate(()=>{stopWorld=true;run=true;nap(.02)})
  await page.waitForTimeout(1700)
  console.log('faded',await page.evaluate(()=>[playing,run,stopTime]))
- await page.evaluate(()=>{dismiss();run=false;msg('advance',{n:48*96,layer:0})})
+ await page.evaluate(()=>{dismiss();run=false;msg('advance',{n:42-tick,layer:0})})
+ await page.waitForFunction(()=>tick===42&&v.people.some(p=>p.pose==='guard'))
+ await page.waitForTimeout(1400)
+ await page.screenshot({path:'.check-night.png'})
+ await page.evaluate(()=>msg('advance',{n:48*96+32-tick,layer:0}))
  await page.waitForFunction(()=>tick>=48*96)
+ await page.evaluate(()=>{
+  const staff=v.people.filter(p=>p.pose==='shift')
+  if(!staff.length)return
+  const p=staff.find(p=>p.town===0)||staff[0]
+  cx=p.x;cy=p.y;scale=3.6;render(anim)
+ })
+ await page.waitForTimeout(1300)
+ await page.screenshot({path:'.check-work.png'})
  await page.evaluate(()=>read('town',0))
  await page.waitForTimeout(1500)
  console.log('town',await page.locator('#contents').innerText().then(s=>s.slice(0,140)))
@@ -65,6 +138,18 @@ async function main(){
  await page.evaluate(()=>{
   v.routes.pop();voyages=[]
  })
+ if(process.env.ISLE_DEMO==='1'){
+  await page.evaluate(()=>{dismiss();run=false;msg('advance',{n:48*640+32-tick,layer:0})})
+  await page.waitForFunction(()=>tick===48*640+32,null,{timeout:90000})
+  console.log('day 640',await page.evaluate(()=>{
+   const staff=v.people.filter(p=>p.pose==='shift')
+   const p=staff.find(p=>p.sound==='铁矿井')||staff.find(p=>soundCues[p.sound].bus===31)||staff[0]
+   cx=p.x;cy=p.y;scale=4;render(anim)
+   return [staff.length,p.sound]
+  }))
+  await page.waitForTimeout(1400)
+  await page.screenshot({path:'.check-late.png'})
+ }
  console.log(await page.evaluate(async()=>{dismiss();v.grief=tick;studio.update();await navigator.serviceWorker.ready;return await caches.keys()}))
  await page.waitForFunction(()=>navigator.serviceWorker.controller);const seedBefore=await page.evaluate(()=>{run=false;save('auto');return seed})
  await page.waitForFunction(()=>!writing&&activeSlot()===slot)
