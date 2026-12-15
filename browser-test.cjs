@@ -143,6 +143,11 @@ async function main(){
  await page.locator('#list7 .item').last().click()
  await page.locator('#focus7 [data-edge]:not([data-edge="-1"])').first().click()
  await page.locator('#home7').selectOption({index:1})
+ await page.locator('#filter7').selectOption('7')
+ if(!await page.evaluate(()=>$('home7').value!==$('other7').value))throw Error('Duplicate comparison')
+ await page.locator('#filter7').selectOption('0')
+ await page.locator('#focus7 [data-edge="-1"]').click()
+ await page.evaluate(()=>{$('dialog').scrollTop=0})
  await page.screenshot({path:'.check-graph.png'})
  await page.evaluate(()=>dismiss())
  if(process.env.ISLE_DEMO==='1'){

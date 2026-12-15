@@ -62,7 +62,7 @@ function showAtlas7(data,initial){
  '<section id="atlas7"><div>聚落 '+select('home7',options)+' 对照 '+select('other7',options)+'</div><div id="why7"></div>'+
  '<input type="search" id="query7" placeholder="搜索理论、技术或产物" aria-label="搜索图谱">'+
  '<div>'+select('field7','<option value="-1">全部学科</option>'+groups7.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join(''))+
- select('filter7',['全部','已掌握或拥有','可研究或制造','产物','进口','历史遗留'].map((n,i)=>'<option value="'+i+'">'+n+'</option>').join(''))+'</div>'+
+ select('filter7',['全部','已掌握或拥有','可研究或制造','产物','进口','历史遗留','仅当地掌握','仅对方掌握','待复核原型','停用或损坏'].map((n,i)=>'<option value="'+i+'">'+n+'</option>').join(''))+'</div>'+
  '<div id="focus7"></div><div id="list7"></div></section>')
  const el=$('atlas7')
  $('home7').value=towns.find(t=>t.id===initial)?.id??towns[0].id
@@ -86,7 +86,11 @@ function showAtlas7(data,initial){
   const chip=(i)=>'<button class="action" data-edge="'+i+'">'+((graph7[i].mode==='make'?condition7(a,i):known7(a,i))?'✓ ':'')+graph7[i].name+'</button>'
   const n=graph7[id],first=data.first[id],lot=a.lots[id]
   const pref=t=>line(esc(t.name),t.focus.map(i=>groups7[i]).join('、')||'尚在观察')
+  const strength=t=>t.depth.map((d,i)=>[d,i]).sort((x,y)=>y[0]-x[0]).slice(0,3).filter(([d])=>d).map(([d,i])=>groups7[i]+' '+d).join(' · ')||'尚无专题成果'
   $('why7').innerHTML=pref(a)+pref(b)+muted((a.why||[]).join(' · '))+
+   '<details><summary>两地专长与研究条件</summary>'+line(esc(a.name),strength(a))+line(esc(b.name),strength(b))+
+    muted('各地验证最多的三个专题领域 · 在用成品每件贡献 0.4% 同领域研究速度，最多 4%')+
+    groups7.map((group,j)=>line(group,'专题 '+a.depth[j]+' / '+b.depth[j]+'　实物 '+(a.practice?.[j]||0)+' / '+(b.practice?.[j]||0))).join('')+'</details>'+
    (a.history.length?'<details><summary>当地近期成果</summary>'+a.history.map(([when,i,txt])=>line(chip(i),esc(txt)+' · '+short(when))).join('')+'</details>':'')
   $('focus7').innerHTML=box(line('<b>'+title7(n)+n.name+'</b>',hist.length?'<button class="action" data-edge="-1">上一步</button>':groups7[n.g])+
    line(esc(a.name),esc(state(a,id)))+line(esc(b.name),esc(state(b,id)))+
@@ -99,9 +103,11 @@ function showAtlas7(data,initial){
    (n.next.length?title('后续用途 · '+n.next.length)+'<div class="strip">'+n.next.slice(0,12).map(chip).join('')+(n.next.length>12?'<details><summary>其余 '+(n.next.length-12)+' 项</summary>'+n.next.slice(12).map(chip).join('')+'</details>':'')+'</div>':muted('用于'+groups7[n.g]+'的实践积累')) )
   const list=graph7.filter(q=>(g===-1||q.g===g)&&q.name.includes(text)&&(
    filter===0||filter===1&&known7(a,q.id)||filter===2&&(!known7(a,q.id)||a.lots[q.id]?.from!==undefined&&a.lots[q.id].from!==a.id)&&ready7(a,q.id)||filter===3&&q.shape>=0||
-   filter===4&&(a.lots[q.id]&&a.lots[q.id].from!==a.id||q.mode==='stock'&&known7(a,q.id)&&a.stockFrom[q.name]!=null)||filter===5&&a.legacy.includes(q.id)))
+   filter===4&&(a.lots[q.id]&&a.lots[q.id].from!==a.id||q.mode==='stock'&&known7(a,q.id)&&a.stockFrom[q.name]!=null)||filter===5&&a.legacy.includes(q.id)||
+   filter===6&&known7(a,q.id)&&!known7(b,q.id)||filter===7&&known7(b,q.id)&&!known7(a,q.id)||
+   filter===8&&a.lots[q.id]?.q===1||filter===9&&a.lots[q.id]?.q>=2&&!condition7(a,q.id)))
   $('list7').innerHTML=line('匹配 '+list.length+' 项','<button data-page="-1" class="action">上一页</button><button data-page="1" class="action">下一页</button>')+
-   list.slice(offset,offset+24).map(q=>'<button class="item" data-edge="'+q.id+'"><span>'+title7(q)+q.name+'</span>'+muted(esc(state(a,q.id)))+'</button>').join('')
+   list.slice(offset,offset+24).map(q=>'<button class="item" data-edge="'+q.id+'"><span>'+title7(q)+q.name+'</span>'+muted(esc(state(filter===7?b:a,q.id)))+'</button>').join('')
   el.querySelectorAll('canvas').forEach(c=>emblem7(c.getContext('2d'),graph7[c.dataset.icon],10,19))
   el.onclick=e=>{
    const p=e.target.closest('[data-edge],[data-page]');if(!p)return
