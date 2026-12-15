@@ -1,16 +1,16 @@
 const fs=require('fs'),assert=require('node:assert/strict'),cp=require('node:child_process')
 global.importScripts=global.postMessage=()=>{}
-const current=['common.js','atlas.js','knowledge.js','stories.js','society.js','sim.js'].map(k=>fs.readFileSync(k,'utf8')).join('\n')
+const current=['common.js','pixel.js','guest-life.js','atlas.js','knowledge.js','stories.js','society.js','sim.js'].map(k=>fs.readFileSync(k,'utf8')).join('\n')
 const old=(v,k)=>cp.execFileSync('git',['show',v+':'+k],{encoding:'utf8'})
-for(const tag of ['v5.1','v5.2','v6.0','v6.1','v6.2','v6.3','v6.4','v6.5','v6.6','v6.7','v6.8','v6.9','v7.0']){
+for(const tag of ['v5.1','v5.2','v6.0','v6.1','v6.2','v6.3','v6.4','v6.5','v6.6','v6.7','v6.8','v6.9','v7.0','v7.1']){
  const html=tag==='v5.1'?old(tag,'index.html'):''
  const code=html?html.split('<script id="common">')[1].split('</script>')[0]+'\n'+html.split('<script id="sim" type="text/plain">')[1].split('</script>')[0]:
- (['v6.7','v6.8','v6.9','v7.0'].includes(tag)?['common.js','atlas.js','knowledge.js','stories.js','society.js','sim.js']:['v6.2','v6.3','v6.4','v6.5','v6.6'].includes(tag)?['common.js','stories.js','society.js','sim.js']:['common.js','sim.js']).map(k=>old(tag,k)).join('\n')
+ (['v6.7','v6.8','v6.9','v7.0','v7.1'].includes(tag)?['common.js','atlas.js','knowledge.js','stories.js','society.js','sim.js']:['v6.2','v6.3','v6.4','v6.5','v6.6'].includes(tag)?['common.js','stories.js','society.js','sim.js']:['common.js','sim.js']).map(k=>old(tag,k)).join('\n')
  const [world,map]=new Function(code+'\ninit(13,null,true);advance(48*D);return [JSON.stringify(s),m.z]')()
  new Function('assert','world','map',current+'\n'+`
-  const prev=JSON.parse(world)
+  const prev=JSON.parse(world),contactValue=prev.visitors
   const bits=prev.towns.map(t=>t.study7?.bits?.slice())
-  init(13,prev);assert.deepEqual(m.z,map)
+  init(13,prev);assert.deepEqual(m.z,map);assert.equal(s.visitors,contactValue)
   bits.forEach((a,i)=>{if(a)assert.deepEqual(a,s.towns[i].study7.bits)})
   advance(120*D);assert(total5()>0)
   for(let t of s.towns.filter(t=>t.pop&&t.city)){

@@ -2,6 +2,20 @@
 
 [在线观察](https://orien233.github.io/fuyuji/) · 拖动平移，滚轮或双指缩放。点居民查看记忆与关系，书本查看世界线，天气图标打开混音器。
 
+## 7.2 · 异乡来客
+
+[打开浮屿纪](https://orien233.github.io/fuyuji/)　·　[制作手册与编码协议](docs/guests72.md)　·　[九份示例编码](docs/samples72.md)
+
+从「世界与存档」或「居民名册」打开 **异乡来客**。先去收藏里选一个人物，试试戴着花、提着灯走访不同的聚落。每个世界最多五位，他们有自己的职业体验、朋友和日记，不占人口与岗位。
+
+![派驻前预览人物和随身铜灯](docs/preview72.png)
+
+**自己设计人物**　复制[人物提示词](docs/person-prompt72.txt)或[手持物提示词](docs/item-prompt72.txt)，交给喜欢的 AI，用生成的十六进制文本导入。每个资源可用 255 个 RGB 颜色和透明色。游戏本身不会上传编码或调用 AI。
+
+手机上的试听、知识筛选、聚落和装备菜单统一使用游戏内选择器，支持搜索、分组、键盘与返回键。
+
+<p><img src="docs/choices72.png" width="300" alt="手机声音选择器">　<img src="docs/mobile72.png" width="300" alt="手机角色预览"></p>
+
 ## 7.1 · 万象有声
 
 [打开游戏](https://orien233.github.io/fuyuji/)　·　[知识图谱](docs/knowledge.md)　·　[声景手册](docs/sounds.md)　·　[开局对照数据](docs/origins71.md)

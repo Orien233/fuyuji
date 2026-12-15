@@ -32,7 +32,7 @@ const Guests72=(()=>{
   return o.code
  }
  function command(d){
-  const list=s.visitors??=[]
+  const list=s.travellers72??=[]
   const t=s.towns[d.town]
   if(d.op==='add'){
    if(list.length>=5)throw Error('每个世界最多五位考察者')
@@ -57,17 +57,17 @@ const Guests72=(()=>{
   return q.uid
  }
  function restore(){
-  if(!Array.isArray(s.visitors)){delete s.visitors;return}
-  const list=s.visitors.slice(0,5)
-  s.visitors=[]
+  if(!Array.isArray(s.travellers72)){delete s.travellers72;return}
+  const list=s.travellers72.slice(0,5)
+  s.travellers72=[]
   for(const old of list)try{
    const q={...old,code:checked(old.code,1),item:old.item?checked(old.item,2):'',name:text(old.name,24),bio:text(old.bio),interest:clamp(old.interest|0,0,4)}
-   if(![1,2,3,4,5].includes(q.uid)||s.visitors.some(x=>x.uid===q.uid))continue
+   if(![1,2,3,4,5].includes(q.uid)||s.travellers72.some(x=>x.uid===q.uid))continue
    for(const key of ['notes','milestones'])q[key]=Array.isArray(q[key])?q[key].filter(Array.isArray).slice(0,key==='notes'?200:undefined).map(([t,n])=>[Number(t)||0,text(n,240)]):[]
    for(const k of ['visits','friends','jobs'])q[k]=Array.isArray(q[k])?q[k].filter(Number.isInteger):[]
    q.cursor=clamp(q.cursor|0,0,s.archive.length)
    if(!Number.isFinite(q.x+q.y+q.from?.x+q.from?.y+q.at)||q.x<0||q.x>=W||q.y<0||q.y>=H||q.route&&(!Number.isFinite(q.route.begin+q.route.end)||q.route.end<=q.route.begin||!s.routes[q.route.idx]?.road?.length))arrive(q,places()[0],'再次来到')
-   s.visitors.push(q)
+   s.travellers72.push(q)
   }catch{}
  }
  function move(q,target,pose,action,sound='',person=null){
@@ -142,9 +142,9 @@ const Guests72=(()=>{
    log72(q,'走出'+t.name+'，在'+bio[m.z[cell(target)]]+'驻足。')
   }
  }
- function update(){for(const q of s.visitors||[])step(q)}
+ function update(){for(const q of s.travellers72||[])step(q)}
  function view(full=false){
-  return (s.visitors||[]).map(q=>{
+  return (s.travellers72||[]).map(q=>{
    const {code,item,notes,milestones,jobs,friends,visits,...rest}=q
    return full?{...rest,code,item}:rest
   })

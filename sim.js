@@ -205,7 +205,7 @@ audio=[];pathCache.clear();tiles={};local=new Map();mask=new Uint8Array(N);
  if(saved)restoreText()
  if(!s.edition64){for(const t of s.towns)if(t.city)t.city.thread=null;s.edition64=true}
  active=null;setup(s,legacy);s.verdict??=-1;for(let t of s.towns)init51(t);m.warm=s.heat;index();prepare();s.first7??={};restore7()
- if(s.visitors)Guests72.restore()
+ if(s.travellers72)Guests72.restore()
  if(saved){
   let messages=new Map();
   for(let p of s.people)for(let list of [p.dialog,p.belief]){
@@ -1549,7 +1549,7 @@ function advance(n){
   });
   if(s.moves.length)s.moves=s.moves.filter(r=>r.arrive>s.t);
   if(s.t%D==12)dawn();else if(s.t%D==36)dusk()
-  if(s.visitors?.length&&(s.t%D===12||s.t%D===36))Guests72.update()
+  if(s.travellers72?.length&&(s.t%D===12||s.t%D===36))Guests72.update()
  }
 }
 
@@ -1576,7 +1576,7 @@ let reported=-1,knownCount=-1,routeN=0,lastPhase=-1,viewMode=0,watch=null,replic
  
 function publish(full=false,stopAt){
  let changed=full||lastPhase!==floor((s.t-12)/24);lastPhase=floor((s.t-12)/24);
- nightPositions();let overview={visitors:s.visitors?.length?Guests72.view(full):[],stopAt,seed:s.seed,t:s.t,weather:s.weather,event:s.event,stats:s.stats,log:s.log.slice(0,7),count:total5(),samples:active.length,heat:s.heat,fallen:s.fallen,grief:s.grief,discovered:Object.keys(s.tech).length+s.tally7,
+ nightPositions();let overview={visitors:s.travellers72?.length?Guests72.view(full):[],stopAt,seed:s.seed,t:s.t,weather:s.weather,event:s.event,stats:s.stats,log:s.log.slice(0,7),count:total5(),samples:active.length,heat:s.heat,fallen:s.fallen,grief:s.grief,discovered:Object.keys(s.tech).length+s.tally7,
   people:active.map(projectedPerson),legacy:s.legacy,recentScore:s.archive.slice(-10).filter(e=>['星海','复兴','衰落','革命','世界线','丰收','改制'].includes(e.tag)).map(e=>[e.id,e.tag]),lastStory:s.archive.at(-1),
   trips:journeys,sounds:audio.slice(-18),moves:s.moves,cargo:s.cargo,issues:s.issues.filter(v=>!v.end),
   follow:focus>=0?s.people[focus]:null};
@@ -1615,7 +1615,7 @@ onmessage=e=>{
   if(d.kind==='guest'){
    try{
     if(d.op==='journal'){
-     const q=s.visitors?.find(x=>x.uid===d.uid)
+     const q=s.travellers72?.find(x=>x.uid===d.uid)
      if(!q)throw Error('来客已离开')
      postMessage({type:'guest',op:d.op,journal:q,names:q.friends.map(i=>s.people[i]?.name||'旧友')})
     }else{

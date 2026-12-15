@@ -1,4 +1,4 @@
-const cacheName='fuyuji-7.1.0'
+const cacheName='fuyuji-7.2.0'
 const assets = ['./','./index.html','./app.js','./resident.js','./atlas.js','./knowledge.js','./gallery.js','./library.js','./panels.css','./guests.css','./choices.js','./pixel.js','./guest-art.js','./guest-panel.js','./guest-life.js','./common.js','./sim.js','./society.js','./stories.js','./terrain-worker.js','./sound.js','./manifest.webmanifest','./isle-192.png','./isle-512.png']
 self.addEventListener('install', event => event.waitUntil(
   caches.open(cacheName).then(cache => cache.addAll(assets.map(path => new Request(path,{cache:'reload'}))))
