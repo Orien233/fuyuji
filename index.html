@@ -3,7 +3,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 
-<title>浮屿纪 6.4　列国春秋</title>
+<title>浮屿纪 6.5　万国议会</title>
+<style>
+#trip65{position:fixed;z-index:4;right:18px;top:115px;background:#122d31ee;border:1px solid #c9fff14a;border-radius:12px;padding:7px 10px;color:#f7efd3;box-shadow:0 4px 16px #0314194d;font-size:12px;cursor:pointer}
+#trip65:not([hidden]){display:flex;flex-direction:column;gap:2px;width:224px;height:auto}
+#trip65 canvas{display:block;image-rendering:pixelated}
+#trip65 strong{color:#a3ebd1}
+body:has(#detail:not([hidden])) #trip65,body:has(#shade:not([hidden])) #trip65,.zen #trip65{display:none!important}
+@media(max-width:760px){#trip65{right:8px;top:130px;transform:scale(.8);transform-origin:top right}}
+</style>
 <link rel="icon" href="./isle-192.png">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./isle-192.png">

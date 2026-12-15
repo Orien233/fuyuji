@@ -33,4 +33,4 @@ for(const [g,row] of ages.entries()) for(let i=0;i<row.length;i++){
 assert.equal(stories.length,120)
 console.log('preindustrial',stories.filter(b=>b.min<4).length*5)
 console.log(stories.map(b=>b.name+b.min).join(' '))
-fs.writeFileSync('stories.js','// Validated DeepSeek story data. Plain strings only.\nconst tales=[\n'+stories.map(b=>JSON.stringify(b)).join(',\n')+'\n]\n')
+fs.writeFileSync('stories.js','// Validated DeepSeek story data. Plain strings only.\nconst tales=[\n'+stories.map(b=>JSON.stringify(b).replaceAll('围着火堆哭','饿得直哭').replaceAll('火边守约','守约分肉').replaceAll('众人围火换口粮','邻户合议分粮').replaceAll('夜火边','夜市上').replaceAll('夜火旁轮流治伤','乡邻轮流治伤').replaceAll('火塘边的看秤伙计','货栈的看秤伙计')).join(',\n')+'\n]\n')

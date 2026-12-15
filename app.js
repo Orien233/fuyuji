@@ -374,51 +374,220 @@ function services(c,inView){
 function battleFront(c,r,t,inView){
  if(!r.road?.length)return
  if(r.phase!=='交战'){
-  const f=clamp((days(tick)-r.started)/18)*.47
+  const f=clamp((tick/D-r.started)/18)*.47
   for(const side of [0,1])for(let j=0;j<12;j++){
    const q=pos(r.road[floor((side?1-f:f)*(r.road.length-1))])
-   const x=q.x*8+(j%3-1)*6,y=q.y*8+floor(j/3)*6
+   const x=q.x*8+(j%3-1)*10,y=q.y*8+floor(j/3)*10+sin(t*6+j)
    if(!inView(x,y))continue
-   rect(c,x,y,4,6,v.towns[side?r.b:r.a].flag);rect(c,x,y-3,4,3,'#ebcfac')
+   const color=v.towns[side?r.b:r.a].flag
+   uniform(c,x,y,color,side?1:-1,t+j)
+   kitSprite(c,x,y,side?1:-1,r.tiers?.[side]||0,sin(t*5+j))
   }
   return
  }
  const mid=floor(r.road.length/2),p=pos(r.road[mid])
  if(!inView(p.x*8,p.y*8,120))return
  const q=pos(r.road[min(mid+6,r.road.length-1)])
- c.save();c.translate(p.x*8,p.y*8);c.rotate(Math.atan2(q.y-p.y,q.x-p.x))
+ c.save();c.translate(p.x*8,p.y*8)
+ // Keep figures upright even on northbound roads.
+ if(q.x<p.x)c.scale(-1,1)
  const moving=run&&!fast()&&fx&&!sleepMode
  const time=moving?t:0
  for(let side of [-1,1]){
-  const town=v.towns[side<0?r.a:r.b],color=town.flag||town.color
-  const ranks=min(4,1+floor(Math.log10(1+town.army)))
+  const town=v.towns[side<0?r.a:r.b],tier=r.tiers?.[side<0?0:1]||0,color=town.flag||town.color
+  const ranks=min(4,1+floor(Math.log10(1+(town.army||0))))
   for(let i=0;i<ranks*7;i++){
-   const row=floor(i/7),y=(i%7-3)*9+row*2,x=side*(11+row*11+sin(time*4+i)*3)
-   oval(c,x,y+3,5,2,'#392e3477')
-   rect(c,x-3,y-4,6,7,color);rect(c,x-2,y-7,4,3,'#efc09a')
-   rect(c,x-3,y-9,6,3,era(town)>3?'#344353':'#c39451')
-   rect(c,x-side*4-1,y-3,3,6,'#ffe5b2')
+   const row=floor(i/7),y=(i%7-3)*12+row*2,x=side*(12+row*14+sin(time*4+i)*3)
+   uniform(c,x,y,color,side,time+i)
+
+
+   kitSprite(c,x,y,side,tier,sin(time*5+i))
    if(i===3){rect(c,x,y-27,1,22,'#53392d');for(let j=0;j<16;j++)rect(c,x+j*side,y-26+sin(j*.4+time*4)*2,2,8,color)}
   }
   if(!moving)continue
   for(let j=0;j<9;j++){
    const f=(time*.84+j*.37)%1,x=side*(32-61*f),y=(j-4)*7
-   rect(c,x,y-4-25*sin(pi*f),4,2,'#ffe7a3')
+   if(tier===1)rect(c,x,y-4-25*sin(pi*f),5,1,'#ffe7a3')
+   if(tier>=3)rect(c,x,y-2,tier===4?10:4,2,tier===4?'#8ef8ff':'#ffe7a3')
    oval(c,side*5+sin(j)*6,y-22*f,2+6*f,3+6*f,'#68534a4d')
    if(f>.76)for(let k=0;k<6;k++)rect(c,x+cos(k)*9,y+sin(k)*10,2,2,'#ffbe5c')
   }
  }
  c.restore()
 }
-function traffic(c,t){
- for(let trip of v.moves){
-  let u=pos(trip.road[clamp(floor(trip.road.length*(tick-trip.when)/max(1,trip.arrive-trip.when)),0,trip.road.length-1)]);
-  let x=u.x*8,y=u.y*8;
-  if(geo.z[cell(u)]<3){rect(c,x-6,y,14,3,'#6c4730');for(let j=0;j<9;j++)rect(c,x,y-11+j,j,1,'#ffefbc')}
-  else{rect(c,x-4,y-7,10,6,'#9d5227');rect(c,x-4,y-9,10,5,'#fae4a6');for(let j of [-3,4])oval(c,x+j,y,2,2,'#493536')}
-  rect(c,x-5,y-16,1,12,'#66402a');rect(c,x-4,y-16,6,4,'#f4533b')
+// Travelling parties run on the presentation clock even at high simulation speeds.
+let voyages=[],dispatchBox=null,frontHits=[],watchedTrip=null
+function enqueueTrips(batch,init){
+ if(init){voyages=[];watchedTrip=null;frontHits=[]}
+ for(const j of batch||[]){
+  if(!v.towns[j.a]||!v.towns[j.b])continue
+  j.start=anim
+  if(j.crew.length){
+   const previous=voyages.findLast(q=>q.crew.length)
+   if(previous)j.start=max(anim,previous.start+2.6)
+  }
+  j.duration=j.crew.length?12:j.animal?6:8
+  voyages.push(j)
  }
 }
+function tripPoint(j,f){
+ const r=j.road,u=clamp(f)*(r.length-1),i=floor(u),a=pos(r[i]),b=pos(r[i+1]??r[i])
+ let dx=b.x-a.x;if(abs(dx)>W/2)dx-=Math.sign(dx)*W
+ return {x:(a.x+dx*(u-i)+W)%W,y:a.y+(b.y-a.y)*(u-i),dir:dx<0?-1:1}
+}
+function procession(c,j,t,x,y,col,dir=1){
+ c.save();c.translate(round(x),round(y));c.scale(dir,1)
+ const count=min(j.count,j.animal?6:5)
+ for(let i=0;i<count;i++){
+  const q=t*7+i*2,a=i%2,b=sin(q)*1.5
+  c.save();c.translate(-i*11,round(a*6+b))
+  if(j.animal===3){
+   oval(c,0,b,5,2,'#90e2e6');rect(c,-6,b-2,2,5,'#f2b567');rect(c,2,b-1,1,1,'#254456')
+   rect(c,-9,b+2,6,1,'#ffffff98')
+  }else if(j.animal){
+   let hide=j.animal===2?'#76778a':'#c78954'
+   oval(c,0,2,6,1,'#19373766')
+   for(let k of [-3,3])rect(c,k+b*(k<0?-1:1),-3,2,5,hide)
+   rect(c,-5,-7,10,5,hide);rect(c,3,-10,5,5,hide);rect(c,6,-9,1,1,'#20282e')
+   rect(c,-7,-8,3,2,'#ffecba')
+   if(j.animal===1){rect(c,3,-14,1,5,'#593c28');rect(c,1,-13,5,1,'#593c28')}
+   else rect(c,3,-12,2,3,hide)
+  }else{
+   rect(c,-3,-9,6,7,i%2?'#ffcf82':col);rect(c,-3,-14,6,5,'#ffd9ac');rect(c,-4,-15,7,2,'#533836')
+   rect(c,-5,-10,3,6,'#b98250');rect(c,1,-12,1,1,'#282332')
+   for(let k of [-1,1])rect(c,k*(2+b),-3,2,4,'#453635')
+   if(!i){rect(c,4,-23,1,19,'#71523b');rect(c,5,-23,8,5,col);rect(c,6,-22,2,2,'#fff7cd')}
+   if(j.sea){rect(c,-8,0,16,3,'#75432b');rect(c,-6,3,12,2,'#cd9559');rect(c,-11,5,15,1,'#bcf2fb')}
+  }
+  c.restore()
+ }
+ c.restore()
+}
+function drawVoyages(){
+ voyages=voyages.filter(j=>anim-j.start<j.duration)
+ const silent=sleepMode||document.body.classList.contains('zen')
+ if(!dispatchBox){
+  dispatchBox=document.createElement('button')
+  dispatchBox.id='trip65';dispatchBox.hidden=true
+  dispatchBox.innerHTML='<strong></strong><canvas width="200" height="36"></canvas><span></span>'
+  document.body.append(dispatchBox)
+  dispatchBox.onclick=()=>{if(!dispatchBox.trip)return;closeProfile();setLayer(0);tracking=false;watchedTrip=dispatchBox.trip;scale=max(2,scale);followParty()}
+ }
+ const activeTrips=voyages.filter(q=>q.start<=anim)
+ const j=activeTrips.find(q=>q.crew.length&&(q.shown==null||anim-q.shown<2.5))||activeTrips.find(q=>q.shown==null||anim-q.shown<2)||activeTrips.at(-1)
+ dispatchBox.hidden=silent||!j||!!modal
+ if(dispatchBox.hidden)return
+ if(j.shown==null)j.shown=anim
+ const a=v.towns[j.a],b=v.towns[j.b],c=dispatchBox.children[1].getContext('2d'),f=clamp((anim-j.start)/j.duration)
+ if(dispatchBox.trip!==j){
+  dispatchBox.trip=j
+  dispatchBox.firstChild.textContent=j.kind+' · '+compact(j.count)+(j.animal?' 只':' 人')
+  dispatchBox.lastChild.textContent=a.name+' → '+b.name+'　定位 ›'
+ }
+ c.clearRect(0,0,200,36)
+ rect(c,0,28,200,6,j.sea?'#336880':'#406052')
+ rect(c,0,34,200*f,2,'#ffe29c')
+ for(let i=0;i<10;i++)rect(c,(220+i*23-anim*10%220)%220,29+i%3,5,1,'#a4c8ab')
+ procession(c,j,anim,52+f*135,24,a.flag)
+}
+function followParty(){
+ if(!watchedTrip)return
+ if(!voyages.includes(watchedTrip)){watchedTrip=null;return}
+ const j=watchedTrip,q=tripPoint(j,(anim-j.start)/j.duration)
+ cx=q.x;cy=q.y
+}
+function traffic(c,t){
+ for(const j of voyages){
+  if(j.start>anim)continue
+  let u=tripPoint(j,(anim-j.start)/j.duration)
+  procession(c,j,anim,u.x*8,u.y*8,v.towns[j.a].flag,u.dir)
+ }
+}
+function gestures(c,p,t){
+ if(!p.k||p.army||p.age<28||scale<1.1)return
+ c.save();c.scale(p.face||1,1)
+ let wave=sin(t*5+p.id),swing=p.walk?0:wave,up=round(4*swing)
+ const arm='#f9c790',wood='#80512f',metal='#ccdee2'
+ if(p.walk){
+  rect(c,-8,-11,5,7,wood);rect(c,-8,-10,5,2,'#e1b56e')
+  if(fx)rect(c,-7-wave*4,-1,4,1,'#f1dfb4ad')
+ }
+ if(['木材','石料','build','work'].includes(p.k)){
+  rect(c,3,-10+up,5,3,arm)
+  c.save();c.translate(7,-9+up);c.rotate(.58+swing*.85)
+  rect(c,0,-10,2,13,wood);rect(c,-2,-11,8,3,metal);rect(c,3,-10,3,3,'#859cac');c.restore()
+  if(!p.walk){
+   rect(c,10,-4,8,4,p.k==='木材'?wood:'#7d8989')
+   if(fx&&wave>.4)for(let i=0;i<3;i++)rect(c,11+i*4,-3-wave*(i+3),2,2,'#ffe5ac')
+  }
+ }else if(p.k==='鲜鱼'){
+  for(let i=0;i<14;i++)rect(c,4+i,-9-i*.8+up*.4,2,2,'#c89552')
+  if(!p.walk){rect(c,18,-19+up*.4,1,19-up*.4,'#fff8d6');oval(c,18,-1,4+wave*2,1,'#bcefff')}
+ }else if(p.k==='浆果'||p.k==='share'){
+  rect(c,4,-9+up,5,2,arm);rect(c,6,-10+up,3,3,'#ef6849')
+  rect(c,6,-4,7,4,'#e4a250');rect(c,5,-5,9,2,'#ffe3a6')
+ }else if(p.k==='study'||p.k==='learn'){
+  rect(c,4,-12,9,6,'#fff1c7');rect(c,8+wave,-12,1,6,wood)
+ }else if(p.k==='chat'||p.k==='rally'){
+  rect(c,4,-12+up,3,6,arm)
+  if(!p.walk)for(let i=0;i<3;i++)rect(c,6+i*3,-19+sin(t*4+i),2,2,'#fff7bf')
+ }else if(p.k==='explore')rect(c,6,-16,1,17,wood)
+ c.restore()
+}
+function kitSprite(c,x,y,side,tier,beat){
+ c.save();c.translate(x,y);c.scale(-side,1)
+ const shaft='#a7784c',edge=tier===4?'#90f7fb':'#f9edc5'
+ if(tier===1){
+  for(let i=-5;i<=5;i++)rect(c,6-i*i*.12,i-2,2,2,shaft)
+  rect(c,3,-7,1,11,edge);rect(c,2,-2,8,1,edge)
+ }else if(tier>=3){
+  rect(c,1,-4,11,3,'#26313c');rect(c,4,-4,8,1,edge)
+  if(beat>.86)rect(c,12,-5,3,4,tier===4?edge:'#ffbd55')
+ }else{
+  c.translate(3+2*beat,-2);c.rotate(-.38+.32*beat)
+  rect(c,-3,0,13,1,shaft);rect(c,9,-1,3,3,edge);rect(c,12,0,2,1,edge)
+  if(tier===2){oval(c,1,1,3,5,'#985726');oval(c,2,1,2,4,'#ffcf70')}
+ }
+ c.restore()
+}
+function markFront(r){
+ const id=r.war??r.lastWar
+ if(id==null||!r.road?.length||document.body.classList.contains('zen'))return
+ const f=clamp((tick/D-r.started)/18)*.49
+ const fractions=r.war!=null&&r.phase!=='交战'?[f,1-f]:[.5]
+ for(const g of fractions){
+  const p=screen(pos(r.road[floor(g*(r.road.length-1))]))
+  let y=p.y-min(144,30+scale*35)
+  if(p.x<0||p.x>vw||y>vh||y<0)continue
+  tag(ctx,p.x,y,r.phase+' ›','#ffedc8','#803833')
+  frontHits.push({x:p.x,y,id,phase:r.phase})
+ }
+}
+function battlePanel(b,data){
+ const sides=b.sides.map(q=>box(line(q.name,btn(data.towns[q.id].name,'town',q.id))+
+   grid([['集结',compact(q.start)],['余部',compact(q.left)],['阵亡',compact(q.loss)]])+
+   line('装备',q.kit)+'<div class="strip">'+q.people.map(i=>btn(data.names[i],'person',i)).join('')+'</div>')).join('')
+ return title('战报 · '+b.phase)+line('交战 '+b.rounds+' 轮',btn('定位战场','goto',b.at))+sides+
+  muted(b.steps.map(([d,k])=>'第 '+d+' 天 '+k).join(' → '))
+}
+function councilPanel(data,id){
+ const groups=data.councils.filter(c=>id==null||c.members.includes(id))
+ return groups.length?title('国际组织')+groups.map(c=>{
+  const b=c.ballot
+  return box(line('<b>'+c.name+'</b>',muted(c.kind+' · '+c.members.length+' 国'))+
+   line('轮值主席',data.states[c.chair].name)+
+   (b?line(b.issue+' · '+(b.passed?'通过':'未通过'),b.votes+' / '+b.total+' 票')+meter(b.votes*100/b.total)+muted(b.aid||''):'')+
+   '<div class="strip">'+c.members.map(i=>btn(data.states[i].name,'country',i)).join('')+'</div>')
+ }).join(''):''
+}
+
+
+
+
+
+
+
+
 
 function resize(){
  if(!innerWidth||!innerHeight)return;vw=innerWidth;vh=innerHeight;dpr=min(devicePixelRatio||1,quality()==2?1:quality()?1.25:vw<761?1.5:2,Math.sqrt(4500000/(vw*vh)));lastView='';world.width=vw*dpr;world.height=vh*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.imageSmoothingEnabled=false
@@ -447,7 +616,7 @@ function island(reset=true){actorCache.clear();frame=canvas(2,2);
  atlasImage=map;atlas.putImageData(map,0,0);if(reset)homeView()
 
 }
-function homeView(){if(!geo)return;cx=geo.origin.x;cy=geo.origin.y;scale=clamp(min(vw/565,vh/397),1.43,3.1);tracking=false;camera()}
+function homeView(){if(!geo)return;cx=geo.origin.x;cy=geo.origin.y;scale=clamp(min(vw/376,vh/246),2.15,3.6);tracking=false;camera()}
 function camera(){
  let side=!$('detail').hidden&&vw>760?170:0,up=!$('detail').hidden&&vw<=760?vh*.19:0;
  if(tracking&&selected){let p=interp(selected);cx=p.x;cy=p.y}
@@ -673,7 +842,7 @@ function vehicle(c,r,t,j){
  }else if(r.mode=='公路'){rect(c,x-3,y-3,6,4,'#333541');rect(c,x-2,y-4,5,3,j?'#f2bc54':'#fff4e3')}
 }
 function render(t){
- if(!v||!geo||sleeping)return;camera();localTheme();hits=[];objects=[];paintCycle++;viewDirty=0;pendingBudget=1;onScreenRoads=spatial(townRoads);
+ if(!v||!geo||sleeping)return;followParty();frontHits=[];camera();localTheme();hits=[];objects=[];paintCycle++;viewDirty=0;pendingBudget=1;onScreenRoads=spatial(townRoads);
  let [X,Y,B,L]=bounds,k=localSeason,m=geo,coarse=chartMode=scale<.43||B*L>C*C*78,far=scale<.25;
  let inView=(x,y,ext=70)=>x>X-ext&&x<X+B+ext&&y>Y-ext&&y<Y+L+ext;
  ctx.fillStyle='#135a92';ctx.fillRect(0,0,vw,vh);
@@ -723,8 +892,8 @@ function render(t){
   }
   services(c,inView);
   for(let r of v.routes)if(r.flow&&r.road.length&&r.last+20*D>tick&&r.war==null)for(let j=0;j<min(3,1+floor(r.flow/260));j++)vehicle(c,r,t,j);
-  traffic(c,t)
-  if(!coarse&&scale>.65)for(const r of v.routes)if(r.war!=null)battleFront(c,r,t,inView)
+
+
   if(!coarse)for(const town of v.towns)if(town.repair>0&&inView(town.x*8,town.y*8)){
    for(let j=0;j<8;j++){
     let dx=town.x*8+j*6-20,dy=town.y*8+sin(j)*10
@@ -740,10 +909,11 @@ function render(t){
    }
   }
  }
- if(!coarse){landmarks(c,inView,t);scenes(c,inView,t)}let spots={};
+ if(!coarse){landmarks(c,inView,t);scenes(c,inView,t)}traffic(c,t);let spots={};const travelling=new Set(voyages.filter(j=>j.crew.length&&anim-j.start<j.duration*.96).flatMap(j=>j.crew))
  for(let p of spatial(peopleBins,19)){
- if(v.samples>45&&p.id!=pid&&!p.army&&p.profession!='巡警'&&p.k!='rally'&&v.towns[p.town]?.representatives>14&&randCell(p.id,seed+floor(days(tick)/48))>.44)continue;
- if(p.inside>=0||fast()&&p.id!=pid&&!p.army)continue;
+ if(travelling.has(p.id)&&!p.army&&p.id!==pid)continue;
+ if(days(tick)>90&&scale<2.6&&v.samples>45&&p.id!=pid&&!p.army&&p.profession!='巡警'&&p.k!='rally'&&v.towns[p.town]?.representatives>14&&randCell(p.id,seed+floor(days(tick)/48))>.44)continue;
+ if(p.inside>=0||fast()&&days(tick)>90&&p.id!=pid&&!p.army)continue;
   let u=interp(p),x=round(u.x*8),y=round(u.y*8);if(!inView(x,y,42))continue;
   if(coarse){rect(c,x-4,y-4,9,9,'#ffe286');continue}
   let id=cell(p),n=spots[id]||0;spots[id]=n+1;
@@ -755,13 +925,14 @@ function render(t){
   oval(c,a.x+1,a.y,8,2,'#142e3566');
   if(p.id===selected?.id||p.id===hover?.id){oval(c,a.x,a.y,10,4,'#fffac1');oval(c,a.x,a.y,9,3,'#41c69e')}
   c.save();c.translate(a.x,a.y);
-  let z=(p.age<28?.76:1)*(v.count>70&&p.id!=selected?.id?.8:1);c.scale(z,z);
+  let z=(p.age<28?.76:1)*(days(tick)>90&&v.count>70&&p.id!=selected?.id?.8:1);c.scale(z,z);
   actor(c,p,t);if(p.army||p.profession=='巡警'){rect(c,-6,-21,12,4,p.army?v.towns[p.town].flag:'#385188');rect(c,-7,-18,14,2,'#25313c');rect(c,-1,-20,2,2,'#ffe68a')}
-  if(p.walk&&p.k=='build'){rect(c,7,-13,1,8,'#6c4030');rect(c,5,-14,5,3,'#bddada')}
+  gestures(c,p,t)
   if(p.strike>tick){rect(c,-9,-24,1,16,'#8b6043');rect(c,-14,-28,11,7,'#fae5ae');rect(c,-12,-25,7,2,'#c23332')}
   if(p.issue){rect(c,7,-24,2,4,'#ff5d3a');rect(c,7,-19,2,2,'#ffe36e')}
   c.restore()
  }
+ if(!coarse&&scale>.65)for(const r of v.routes)if(r.war!=null)battleFront(c,r,t,inView)
  if(coarse)c.restore();else ctx.drawImage(c.canvas,ox+(X-1)*scale,oy+(Y-1)*scale,c.canvas.width*scale,c.canvas.height*scale);
  if(scale*8*W>vw&&(ox>0||ox+W*8*scale<vw)){let dx=ox>0?ox-W*8*scale:ox+W*8*scale;ctx.drawImage(atlas.canvas,dx,oy,W*8*scale,H*8*scale)}
  let darkness=fast()?0:1-light(tick),h=fast()?12:hh(tick),warm=max(0,1-abs(h-18)/2.3,1-abs(h-6)/2.3);
@@ -818,19 +989,21 @@ function render(t){
   let a=screen(u);if(cityLabels.some(p=>abs(p.x-a.x)<94&&abs(p.y-a.y)<26))continue;
   tag(ctx,a.x,a.y,districtName(u),'#faefbd','#0b2438ed',true);cityLabels.push(a)
  }
+ const fronts=v.routes.filter(r=>r.war!=null&&r.road?.length).map(r=>screen(pos(r.road[floor(r.road.length/2)])))
  let taken=[];let maxLabels=vw<650?2:scale>=3?6:4;
  if(layer>=3||layer==1||document.body.classList.contains('zen'))maxLabels=0;
  persons.sort((a,b)=>Number(b.p.id==selected?.id||b.p.id==hover?.id)-Number(a.p.id==selected?.id||a.p.id==hover?.id));
  for(let {x,y,p} of persons){
   let a=ox+x*scale,b=oy+y*scale,ly=b-(p.age<28?20:24)*scale-12,hot=p.id==selected?.id||p.id==hover?.id;
-  let print=hot||labels&&a>23&&a<vw-23&&ly>(vw<760?107:80)&&ly<vh-72&&!(a<217&&ly<155)&&scale>=1.2&&taken.length<maxLabels&&!taken.some(o=>abs(o.a-a)<108&&abs(o.ly-ly)<67);
+  let print=hot||!fronts.some(u=>abs(u.x-a)<60*scale&&abs(u.y-ly)<65*scale)&&labels&&a>23&&a<vw-23&&ly>(vw<760?107:80)&&ly<vh-72&&!(a<217&&ly<155)&&scale>=1.2&&taken.length<maxLabels&&!taken.some(o=>abs(o.a-a)<152&&abs(o.ly-ly)<67);
   hits.push({x:a,y:b,ly,p,print});if(!print)continue;taken.push({a,ly});
-  tag(ctx,a,ly,p.name,hot?'#14363a':'#fff',hot?'#a8f6cf':p.issue?'#913c37ee':'#112936dc');
+  tag(ctx,a,ly,p.name+(scale>=1.8&&(p.result||p.action)?' · '+(p.result||(p.walk?'去':'')+p.action.slice(0,6)):''),hot?'#14363a':'#fff',hot?'#a8f6cf':p.issue?'#913c37ee':'#112936dc');
   if(!document.body.classList.contains('zen')&&p.say&&fx&&speed<=5&&(hot||!taken.some(z=>z.said))&&a>123&&a<vw-123&&ly>130){
    tag(ctx,a,ly-30,p.say.slice(0,22)+(p.say.length>22?'…':''),'#1d3a3a','#fff8dedf');taken.at(-1).said=true
   }
  }
- drawMini()
+ for(const r of v.routes)if(r.war!=null||layer===17&&days(tick)-r.ended<24)markFront(r)
+ drawMini();drawVoyages()
 }
 let insetKey='';function drawMini(){
  let key=[seed,ox,oy,scale,vw,vh,days(tick),v.towns.length].join();
@@ -1013,7 +1186,7 @@ function cityInfo(t,data){
  if(t.influence?.length)h+='<details><summary>制度倾向　'+t.policy+'</summary>'+forms4.map((n,i)=>line(n,muted(round(100*t.influence[i])+' 影响力'))+meter(80*t.influence[i])).join('')+muted('地方传统、现任政权与社会动荡也会影响结果。')+'</details>';
  if(t.comfort!=null)h+='<details><summary>衣着　舒适 '+t.comfort+'%</summary>'+line('需要添衣',t.shabby+' 人')+chips(Object.entries(t.prices||{}).map(([k,n])=>k+' '+n+' 钱'))+'</details>';
  h+=item('地方史书','查看沿革','townstory',t.id);
- if(t.war)h+=item('交战中','查看起因','story',t.war);
+ if(t.war!=null)h+=item('交战中','查看战报','story',t.war);
  if(t.contact)h+=item('星海见闻','追溯','story',t.spaceStory);
  h+=chips(t.patterns);
  h+=data.wonders.filter(w=>w.town==t.id).map(w=>item(w.name,w.state,'wonder',w.id)).join('');
@@ -1062,7 +1235,7 @@ function start(n,data=null,slotId=null){
    let a=r.v;phase=performance.now();previous.clear();for(let p of v?.people||[])previous.set(p.id,p);
    if(r.geo){dimensions(a.legacy);geo=r.geo;island();$('toast').hidden=true;lastTime=phase}
    let init=!!r.geo,delta=!init&&a.stocks&&[...Object.keys(a.stocks),...Object.keys(a.cover)];
-   v=mergeView(a,init);geo.warm=v.heat;tick=a.t;busy=false;if(delta)redrawForest(delta);
+   v=mergeView(a,init);geo.warm=v.heat;tick=a.t;enqueueTrips(a.trips,init);busy=false;if(delta)redrawForest(delta);
    if(init){$('birth').hidden=true;restoreCamera();initPool();redrawForest();booting=false;if(atHome||!db)toast('此方式不支持本地保存　请在设置中导出',6500);else if(!replayTo||replayTo<=tick)save('auto')}
    forecast(a);if(caught)pendingUI();
    if(storyStop&&skipTo&&a.stopAt){run=false;skipTo=0;let arrived=storyStop==='future';storyStop=false;carry=0;toast(a.stopAt.txt);if(arrived&&a.stopAt.town>=0){let q=v.towns[a.stopAt.town];closeProfile();cx=(q.beacon||q).x;cy=(q.beacon||q).y-3;scale=2.3;setLayer(0);camera()}}
@@ -1090,7 +1263,7 @@ function update(){
  lastUI=performance.now();$('date').textContent=skipTo?'推演中　'+Math.ceil((skipTo-tick)/D)+' 日':localDate();$('hour').textContent=fast()?speed+'×':clock(tick);$('climate').textContent=weather;
  solar(isNight());$('play').innerHTML=glyph(run?17:18);
  [v.count,v.towns.filter(t=>t.pop).length,v.discovered].forEach((n,i)=>$('stat'+i).textContent=compact(n));
- let e=v.lastStory&&tick-v.lastStory.t<2*D?v.lastStory:v.log[0];$('notice').textContent=e?(e.tag+'  　  '+e.txt):'岛屿编年史';$('notice').hidden=!e;
+ let e=v.lastStory&&tick-v.lastStory.t<2*D?v.lastStory:v.log[0];$('notice').story=e?.id;$('notice').textContent=e?(e.tag+'  　  '+e.txt):'岛屿编年史';$('notice').hidden=!e;
  if(fast())$('notice').hidden=true;
  if(pid>=0&&detail&&(performance.now()-lastInspect>420||!run||rebuilding))inspect()
 }
@@ -1198,19 +1371,19 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
  h+=line('累计阵亡',compact(data.fallen));
  for(let r of v.routes)if(r.war!=null){
    let a=v.towns[r.a],b=v.towns[r.b];
-   h+=box(line(a.name,b.name)+line(compact(a.army),compact(b.army))+meter(100*a.army/max(1,a.army+b.army))+line(r.phase+'　'+(days(tick)-r.started)+' 天',btn('定位','goto',r.road[floor(r.road.length/2)]))+item('战争起因',data.archive[r.war]?.cause||'查看记录','story',r.war))
+   h+=box(line(a.name,b.name)+line(compact(a.army),compact(b.army))+meter(100*a.army/max(1,a.army+b.army))+line(r.phase+'　'+(days(tick)-r.started)+' 天',btn('定位','goto',r.road[floor(r.road.length/2)]))+item(r.phase+' · 查看战报',data.archive[r.war]?.cause||'查看记录','story',r.war))
  }
  }if(page=='religions')h+=data.religions.map(f=>item(f.name,faithStyles[f.branch]+'　'+where(f.town),'faith',f.id)).join('')||muted('信仰仍在萌发');
   else if(page=='wonders')h+=data.wonders.map(w=>item(w.name,where(w.town)+'　'+w.state,'wonder',w.id)).join('')||muted('尚无奇观倡议');
   else if(page=='annals'){
    let end=data.archive.length-id;
-   h+='<div class="strip">'+['纪事','外交','学术','革命','统一'].map(k=>'<button class="action" data-tag="'+k+'">'+k+'</button>').join('')+'</div><input id="chronSearch" autocomplete="off" style="width:100%;margin:10px 0" placeholder="查找人物、聚落或事件" aria-label="通史检索"><div id="chronRows">'+muted('共 '+data.archive.length+' 条重要记录')+excerpt(data.archive.slice(max(0,end-60),end));
+   h+='<div class="strip">'+['纪事','外交','学术','革命','独立','统一','国际组织'].map(k=>'<button class="action" data-tag="'+k+'">'+k+'</button>').join('')+'</div><input id="chronSearch" autocomplete="off" style="width:100%;margin:10px 0" placeholder="查找人物、聚落或事件" aria-label="通史检索"><div id="chronRows">'+muted('共 '+data.archive.length+' 条重要记录')+excerpt(data.archive.slice(max(0,end-60),end));
    if(end>60)h+=item('更早的历史','下一页','annals',id+60);
    h+='</div>';show(name,h);let base=$('chronRows').innerHTML;
    document.querySelectorAll('[data-tag]').forEach(b=>b.onclick=()=>{const input=$('chronSearch');input.value=b.dataset.tag;input.dispatchEvent(new Event('input'))})
    $('chronSearch').oninput=e=>{let k=e.target.value.trim(),rows=data.archive.filter(u=>[u.txt,u.cause,u.tag,where(u.town),who(u.p),date(u.t),String(days(u.t)),...(t[u.town]?.aliases||[]),data.states[t[u.town]?.country]?.name,...(data.states[t[u.town]?.country]?.past||[])].some(t=>t?.includes(k)));
     $('chronRows').innerHTML=k?muted('匹配 '+rows.length+' 条'+(rows.length>90?'　仅显示最近 90 条':''))+excerpt(rows):base};return
-  }else h+=excerpt(data.archive.filter(e=>page=='space'?['天象','星海'].includes(e.tag):page=='wars'?['吞并','割地','政权更替','停战','外交','统一','独立','革命','宗教战争','领土冲突'].includes(e.tag):e.town==id))
+  }else h+=excerpt(data.archive.filter(e=>page=='space'?['天象','星海'].includes(e.tag):page=='wars'?['吞并','割地','政权更替','停战','调停','外交','统一','独立','革命','宗教战争','领土冲突'].includes(e.tag):e.town==id))
  }
  if(page=='faith'){
   let f=data.religions[id];if(!f)return dismiss();name=f.name;h=item('教派谱系','返回','religions')+chips([faithStyles[f.branch],f.rite,short(f.t)])+item('创立者',who(f.founder),'person',f.founder)+item('发源地',where(f.town),'town',f.town);
@@ -1224,6 +1397,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
  if(page=='story'){
   let e=data.archive[id];if(!e)return dismiss();name=e.tag+'　'+short(e.t);
   h=(e.chapter?chips([e.chapter,e.branch]):'')+box('<b>'+e.txt+'</b><p>'+e.cause+'</p>');if(e.p!=null)h+=item('人物',who(e.p),'person',e.p);
+  if(e.battle)h+=battlePanel(e.battle,data)
   if(e.town>=0)h+=item('地点',where(e.town),'town',e.town)+line(btn('定位','goto',cell(t[e.town])),btn('地方志','townstory',e.town));
   if(e.prev!=null)h+=title('前序记录')+eventItem(data.archive[e.prev]);
   h+=title('后续')+excerpt(data.archive.filter(k=>k.prev==id),6)+historyMenu()
@@ -1236,7 +1410,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   show(name,h);let draw=()=>{$('roster').innerHTML=L.filter(p=>(p.name+where(p.town)+(p.profession||roles[p.role])).includes($('filter').value)).map(p=>item(p.name+'　'+muted(where(p.town)),(p.profession||roles[p.role])+'　'+job(p),'person',p.id)).join('')};$('filter').oninput=draw;draw();return
  }
  if(page=='cities'){
-  name='聚落与往来';h=(data.origins?title('三处起源 · 点击定位')+'<div class="strip">'+t.slice(0,3).map(o=>btn(o.name,'goto',cell(o))).join('')+'</div>':'')+title('国家')+data.states.filter(n=>!n.end).map(n=>item(n.name,n.form,'country',n.id)).join('')+title('聚落')+grid([['聚落',t.filter(o=>o.pop).length],['迁居',stat.move],['运货',stat.trade]])+t.map(o=>item(o.name+'　'+muted(o.rule),o.type+'　'+compact(o.pop)+' 人','town',o.id)).join('')+title('交通')+data.routes.map(r=>'<p>'+where(r.a)+' ↔ '+where(r.b)+'　'+muted(r.mode+'　运量 '+r.flow+'　载重 '+(r.maxLoad||0)+'　速度 '+(r.speed||1).toFixed(1)+ (r.mode==='铁路'?'　铁路里程 '+r.range:r.mode==='航空'?'　航空半径 '+r.flight:r.sea?'　船舶航程 '+(r.ship||0):'　桥跨 '+(r.bridge||0))+(r.pact?'　盟约':'')+(r.aid?'　援助 '+r.aid:''))+'</p>').join('')
+  name='聚落与往来';h=(data.origins?title('三处起源 · 点击定位')+'<div class="strip">'+t.slice(0,3).map(o=>btn(o.name,'goto',cell(o))).join('')+'</div>':'')+councilPanel(data)+title('国家 · '+data.states.filter(n=>!n.end).length)+data.states.filter(n=>!n.end).map(n=>item(n.name,n.form,'country',n.id)).join('')+title('聚落')+grid([['聚落',t.filter(o=>o.pop).length],['迁居',stat.move],['运货',stat.trade]])+t.map(o=>item(o.name+'　'+muted(o.rule),o.type+'　'+compact(o.pop)+' 人','town',o.id)).join('')+title('交通')+data.routes.map(r=>'<p>'+where(r.a)+' ↔ '+where(r.b)+'　'+muted(r.mode+'　运量 '+r.flow+'　载重 '+(r.maxLoad||0)+'　速度 '+(r.speed||1).toFixed(1)+ (r.mode==='铁路'?'　铁路里程 '+r.range:r.mode==='航空'?'　航空半径 '+r.flight:r.sea?'　船舶航程 '+(r.ship||0):'　桥跨 '+(r.bridge||0))+(r.pact?'　盟约':'')+(r.aid?'　援助 '+r.aid:''))+'</p>').join('')
  }
  if(page=='town'){
   let q=t[id];if(!q)return dismiss();let list=b.filter(o=>o.town==id&&o.state!='废墟');
@@ -1266,7 +1440,9 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
  if(q.bilingual)h+=line('通用语言',q.bilingual);if(q.district?.length)h+=chips(q.district.map(x=>x.type+(x.ward&&x.condition<.3?'·荒废':'')));
  h+='<details><summary>自然生态</summary>'+grid(['林地','食草动物','捕食者','鱼群'].map((x,j)=>[x,round(q.species[j])]))+line('积雪 / 蓄水',pc(q.snowpack||0)+' / '+pc(q.aquifer??.5))+line('水情',q.waterCrisis||'平稳')+line('季风增湿',round((q.monsoon||0)*100)+'%')+line('山地雨影',pc(q.shadow||0))+line('寒期降温',(q.glacial||0).toFixed(1)+' ℃')+line('全球增温',data.heat.toFixed(2)+' ℃')+'</details>';
  h+='<details><summary>地方应用</summary>'+branches.map((z,i)=>line(z.name,muted(z.list[q.craft[i]-1]||'探索中'))).join('')+'</details>';
- h+=cityInfo(q,data)+item('协调者',who(q.leader),'person',q.leader)+chips(q.groups);
+ if(q.war!=null)h+=item('动员与交战','查看战报','story',q.war)
+  if(q.sovereign!==q.id)h+=line('地方自治诉求',pc(q.autonomy||0))+meter(100*(q.autonomy||0))
+  h+=cityInfo(q,data)+item('协调者',who(q.leader),'person',q.leader)+chips(q.groups);
   h+=line('擅长',muted((q.expertise||[]).map(d=>domains[d]).join('、')));
   if(landmark)h+=item('地标',plans[landmark.type].name,'building',landmark.id);
   if(q.contacts?.length)h+=item('结盟',q.contacts.map(where).join('、'),'cities');
@@ -1275,7 +1451,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   if(Object.keys(q.sales||{}).length)h+=title('今日零售')+stockList(q.sales);
   h+=title('日常需求')+muted((q.need.length?'短缺 '+q.need.join('、'):'供需稳定')+'　'+(q.pipes?'供排水已通':'分散取水'))+title('当日产出')+stockList(q.production)+title('公共库存')+stockList(q.stock)+title('本地技艺');
   h+=domains.map((n,i)=>line(n,muted(tech[i][q.lv[i]-1]||'摸索中'))+meter(q.lv[i]/16*100)).join('');
-  if(q.timeline?.length)h+='<details><summary>地方志　'+q.timeline.length+' 条</summary>'+q.timeline.map(e=>'<p>'+muted(short(e.t))+'　'+e.txt+'</p>').join('')+'</details>';
+  if(q.timeline?.length)h+='<details><summary>地方志　'+q.timeline.length+' 条</summary>'+q.timeline.map(e=>e.id!=null?eventItem(e):'<p>'+muted(short(e.t))+'　'+e.txt+'</p>').join('')+'</details>';
   h+=title('建筑')+list.slice().sort((a,b)=>a.type-b.type).map(o=>item(plans[o.type].name,o.state,'building',o.id)).join('')+title('居民')+L.filter(p=>p.town==id).map(p=>item(p.name,(p.profession||roles[p.role]),'person',p.id)).join('')
  }
  if(page=='building'){
@@ -1313,7 +1489,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
    h+=grid([['争议',stat.disputes],['解决',stat.resolve],['停工',L.filter(p=>p.strike>tick).length]])+data.issues.slice().reverse().map(u=>box(line(who(u.a)+' 与 '+who(u.b),'<span class="'+(u.end?'accent':'red')+'">'+u.stage+'</span>')+muted(short(u.when)+'　'+where(u.town)) +'<p>起因　'+u.reason+'　支持者 '+u.support.length+' 人</p>'+btn('查看当事人','person',u.a))).join('');
    if(!data.issues.length)h+=muted('近期没有纠纷。')
   }else{
-   h+=grid([['交谈',stat.talk],['聚餐',stat.feast],['改建',stat.upgrade]])+(page=='recent'?data.log:data.archive.slice(-60).reverse()).map(e=>item('<span class="accent">'+e.tag+'</span>　'+e.txt,short(e.t),e.id!=null?'story':e.p!=null?'person':e.town>=0&&e.town!=null?'town':'none',e.id??e.p??e.town)).join('')
+   h+=grid([['交谈',stat.talk],['迁居',stat.move],['改建',stat.upgrade]])+(page=='recent'?data.log:data.archive.slice(-60).reverse()).map(e=>item('<span class="accent">'+e.tag+'</span>　'+e.txt,short(e.t),e.id!=null?'story':e.p!=null?'person':e.town>=0&&e.town!=null?'town':'none',e.id??e.p??e.town)).join('')
   }
  }
  show(name,h)
@@ -1595,9 +1771,19 @@ function atmosphere(t){
  }}
  for(let r of v.routes){
  if(r.war!=null||layer==17&&r.phase){
- let a=screen(v.towns[r.a]),b=screen(v.towns[r.b]);
- if(r.war!=null){ctx.strokeStyle='#ffd6a3';ctx.lineWidth=2;ctx.setLineDash([6,6]);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.setLineDash([])}
- if(r.war!=null||days(tick)-r.ended<24)tag(ctx,(a.x+b.x)/2,(a.y+b.y)/2,r.phase,'#ffecc4','#833d35')
+
+ if(r.war!=null&&r.road?.length){
+  ctx.save();ctx.strokeStyle='#ffd6a3';ctx.lineWidth=2;ctx.setLineDash([6,6]);ctx.beginPath()
+  let last
+  for(const i of r.road){
+   const q=screen(pos(i))
+   if(!last||abs(q.x-last.x)>W*scale*4)ctx.moveTo(q.x,q.y)
+   else ctx.lineTo(q.x,q.y)
+   last=q
+  }
+  ctx.stroke();ctx.restore()
+ }
+
  }
  if(r.mode=='航空'&&r.war==null&&r.last&&r.last+14*D>tick&&!fast()){
  let a=screen(v.towns[r.a]),b=screen(v.towns[r.b]),f=1-abs(1-(t/14+r.a*.37)%2);
@@ -1718,7 +1904,7 @@ function drawWard(c,b,u,t){
 }
 function countryPanel(n,data){
  let cities=data.towns.filter(t=>t.country==n.id&&t.pop),total=sum(cities,t=>t.pop);
- let h='<div class="banner" style="border-color:'+n.flag+'">'+glyph(5)+chips([n.form,n.economy||'共享',n.end?'历史政权':'存续'])+'</div>';
+ let h='<div class="banner" style="border-color:'+n.flag+'">'+glyph(5)+chips([n.form,n.economy||'共享',n.end?'历史政权':'存续'])+'</div>'+councilPanel(data,n.id);
  h+=grid([['总人口',compact(total)],['城市',cities.length],['民意',pc(n.approval)]])+line('首都',data.towns[n.cap]?.name||'无')+line('核心价值',virtues[n.values.indexOf(max(...n.values))])+meter(n.approval*100);
  if(n.past.length)h+='<details><summary>历史国号　'+n.past.length+'</summary>'+chips([...new Set(n.past)])+'</details>';
  h+='<details open><summary>经济与财政</summary>'+grid([['产出',compact(round(n.output||0))],['国库',round(n.vault)],['税率',pc(n.tax)],['债务',round(n.debt+(n.bonds||0))],['通胀',pc(n.inflation)],['资本指数',round(n.index||100)]])+line(n.currency,'汇率 '+n.rate.toFixed(2))+line('收入差距',pc(n.inequality))+'</details>';
@@ -1745,7 +1931,7 @@ function sheet5(id){
 sheet5('dialog');sheet5('detail');
 
 function settings(){
- show('世界与存档','<div class="spread">'+muted('浮屿纪 6.4　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
+ show('世界与存档','<div class="spread">'+muted('浮屿纪 6.5　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
  [['labels','居民姓名'],['fx','天气、飞鸟与对话气泡'],['autoSave','自动保存与离线补算']].map(([k,n],i)=>'<label class="item">'+n+'<input id="'+k+'" type="checkbox" '+([labels,fx,autoSave][i]?'checked':'')+'></label>').join('')+
  title('新世界')+'<label class="item">轻量地图　12,288 × 8,064<input type="checkbox" id="lite" '+((localRead('isle50:lite')??((navigator.deviceMemory||8)<=2))?'checked':'')+'></label>'+'<div class="row"><input type="number" min="1" id="seed" aria-label="世界种子" value="'+seed+'">'+btn('随机','dice')+btn('开启世界','new',0,'action primary')+'</div><p>保留原种子可以重演开局。开启新世界前，请保存想保留的进度。</p>'+
  title('存档')+'<div class="row">'+btn('保存副本','copy')+btn('导出','export')+btn('导入','import')+'</div><div id="saves"></div>'+title('观察方式')+'<p>拖动平移，滚轮或双指缩放。点击居民看决策与对话，点击建筑看生产与沿革。点左上角的数字查看居民、聚落和知识。点击日期快速推演，点缩略图跳转，空格暂停，H 隐藏界面。</p>','settings');
@@ -1790,14 +1976,14 @@ $('import').onchange=async e=>{let f=e.target.files[0];try{
  }
 }catch{toast('无法读取文件，请先解压为 JSON 再导入。')}e.target.value=''};
 $('history').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5Q7 3 12 6Q17 3 21 5V20Q17 18 12 21Q7 18 3 20ZM12 6V21"/></svg>';
-$('history').onclick=()=>read('history');$('notice').onclick=()=>{let u=v?.lastStory;if(u&&tick-u.t<2*D)read('story',u.id);else read('recent')};$('close').onclick=closeProfile;$('settings').onclick=settings;
+$('history').onclick=()=>read('history');$('notice').onclick=()=>{let id=$('notice').story;if(id!=null)read('story',id);else read('recent')};$('close').onclick=closeProfile;$('settings').onclick=settings;
 $('shade').onclick=e=>{if(e.target===$('shade'))dismiss()};$('dismiss').onclick=dismiss;
 $('zen').onclick=$('torch').onclick=()=>{document.body.classList.toggle('zen');if(document.body.classList.contains('zen')){closeProfile();toast('按 H 或点击右下角可恢复界面')}};
 for(let [id,d] of [['prev',-1],['next',1]])$(id).onclick=()=>{let l=v.people;if(l.length)selectPerson(l[(l.findIndex(p=>p.id==pid)+d+l.length)%l.length].id)};
 $('date').onclick=()=>{if(v)show('时间流速',line(localDate(),muted('已历 '+days(tick)+' 天'))+'<div class="strip">'+speeds.map(n=>btn(n+'×','speed',n)).join('')+'</div>'+muted('500× 以上保持日间画面，暂停后恢复实际光照与季节。')+title('快速推演')+item('下一个历史事件','自动暂停','skip',6000)+[3,12,120,600,1200,2400].map((n,j)=>item(['一季','一年','十年','五十年','一百年','两百年'][j],n+' 天 ›','skip',n)).join(''))};
 
 $('play').onclick=pause;$('plus').onclick=()=>zoomBy(1.27);$('minus').onclick=()=>zoomBy(.79);
-$('reset').onclick=()=>{closeProfile();homeView()};$('all').onclick=()=>{closeProfile();scale=min(vw/W,vh/H)/8;cx=W/2;cy=H/2;camera()};
+$('reset').onclick=()=>{watchedTrip=null;closeProfile();homeView()};$('all').onclick=()=>{watchedTrip=null;closeProfile();scale=min(vw/W,vh/H)/8;cx=W/2;cy=H/2;camera()};
 controls('speeds',speeds.map(n=>n+'×'),i=>setSpeed(speeds[i]));
 tools5();
 let hold=0;document.addEventListener('pointerdown',e=>{let b=e.target.closest('button[title]');if(b&&e.pointerType=='touch'){clearTimeout(hold);hold=setTimeout(()=>toast(b.title,1450),450)}});
@@ -1820,7 +2006,7 @@ function building(q){
 function townAt(q){return v?.towns.find(t=>{let a=screen(t);return abs(a.x-q.x)<45&&abs(a.y-q.y)<16})}
 const touches=new Map,point=e=>({x:e.clientX,y:e.clientY});
 let drag=null;
-world.onpointerdown=e=>{if(!v||sleeping)return;world.setPointerCapture(e.pointerId);touches.set(e.pointerId,point(e));drag={...point(e),moved:touches.size>1};$('tip').hidden=true};
+world.onpointerdown=e=>{if(!v||sleeping)return;watchedTrip=null;world.setPointerCapture(e.pointerId);touches.set(e.pointerId,point(e));drag={...point(e),moved:touches.size>1};$('tip').hidden=true};
 world.onpointermove=e=>{
  if(!geo)return;let q=point(e);
  if(drag&&touches.has(e.pointerId)){
@@ -1831,11 +2017,12 @@ world.onpointermove=e=>{
  hover=hit(q);
  let b=building(q),t=townAt(q),i=cell(worldPoint(q.x,q.y)),res=layer==1&&geo.z[i]?natural(geo,i,seed):'';
  let txt=layer==1?oreTip(q):t&&(layer>=3||chartMode)?t.name+'　'+compact(t.pop)+' 人':hover?hover.name+'　'+(hover.age<28?'幼年':hover.town<0?'探索者':hover.profession||roles[hover.role]):b?plans[b.type].name+'　'+b.state:layer==4?whereClimate(worldPoint(q.x,q.y)):res;
- world.style.cursor=txt?'pointer':'grab';$('tip').hidden=!txt;if(txt){$('tip').textContent=txt;$('tip').style.left=min(vw-260,q.x+13)+'px';$('tip').style.top=max(6,q.y-43)+'px'}
+ let front=frontAt(q);if(front)txt=front.phase+" · 查看战报";world.style.cursor=txt?'pointer':'grab';$('tip').hidden=!txt;if(txt){$('tip').textContent=txt;$('tip').style.left=min(vw-260,q.x+13)+'px';$('tip').style.top=max(6,q.y-43)+'px'}
 };
 world.onpointerup=e=>{
  let q=point(e);touches.delete(e.pointerId);
  if(drag&&!drag.moved&&v&&!document.body.classList.contains('zen')){
+  const front=frontAt(q);if(front){read("story",front.id);drag=null;return}
   if(layer==1){toast(oreTip(q),4500);drag=null;return}let t=townAt(q),p=hit(q),b=building(q),w=hitWonder(q);if(w&&!p&&!chartMode){read('wonder',w.id);drag=null;return}
   let beacon=!chartMode&&v.towns.find(u=>u.beacon&&u.pop&&abs(q.x-screen(u.beacon).x)<scale*22&&q.y<=screen(u.beacon).y+3&&q.y>=screen(u.beacon).y-54*scale);
   if(beacon&&!p){read('local51',beacon.id);drag=null;return}
@@ -1977,3 +2164,14 @@ addEventListener('pointerdown',()=>{if(playing&&studio&&!sleeping&&studio.a.stat
 function fit(){if(!sleeping&&innerWidth>0&&innerHeight>0){resize();lastView='';if(v)camera()}}
 addEventListener('resize',fit);window.visualViewport?.addEventListener('resize',fit);
 addEventListener('orientationchange',()=>{setTimeout(fit,200)});
+function uniform(c,x,y,color,side,t){
+ const step=sin(t*7)
+ oval(c,x,y+4,5,2,'#392e3477')
+ for(let k of [-1,1])rect(c,x+k*(2+step)-1,y+1,2,3,'#352f35')
+ rect(c,x-4,y-6,8,8,'#332e39');rect(c,x-3,y-5,6,6,color)
+ rect(c,x-3,y-2,6,1,'#754531');rect(c,x-1,y-2,2,1,'#ffe78c')
+ rect(c,x-3,y-9,6,4,'#f6c493');rect(c,x-side*2,y-8,1,2,'#362438')
+ rect(c,x-3,y-11,6,3,'#3a4550');rect(c,x-4,y-10,8,2,color)
+ rect(c,x-2,y-11,3,1,'#ffedb8')
+}
+function frontAt(q){return frontHits.find(p=>abs(q.x-p.x)<36&&abs(q.y-p.y)<16)}

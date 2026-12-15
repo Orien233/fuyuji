@@ -14,6 +14,7 @@ async function main(){
  page.on('console',e=>{if(e.type()==='error')console.log(e.text().slice(0,300))})
  await page.goto(process.argv[2]||'http://localhost:'+server.address().port+'/')
  await page.waitForFunction(()=>typeof v!=='undefined'&&v?.towns?.length,null,{timeout:18000})
+ await page.screenshot({path:'.check-early.png'})
  console.log(await page.evaluate(async()=>{await $('sound').onclick();mixer(); return [document.title,v.towns.length,playing,studio.channels.length,document.querySelectorAll('[data-bus]').length]}))
  await page.screenshot({path:'.check-desktop.png'})
  await page.click('[data-room="1"]')
@@ -52,9 +53,17 @@ async function main(){
  await page.evaluate(()=>{
   dismiss()
   const i=cell(v.towns[0])
-  v.routes.push({war:1,a:0,b:1,phase:'交战',road:[i-1,i,i+1]})
+  enqueueTrips([{a:0,b:1,kind:'渡海拓殖',crew:[0],count:8,road:[i-6,i-5],sea:true}],true)
+  v.routes.push({war:1,tiers:[1,2],started:days(tick)-24,a:0,b:1,phase:'交战',road:[i-1,i,i+1]})
   cx=v.towns[0].x;cy=v.towns[0].y;scale=3;render(3)
-  v.routes.pop()
+  if(!frontAt(frontHits.at(-1))||dispatchBox.hidden)throw Error('missing overlay')
+ })
+ await page.screenshot({path:'.check-battle.png'})
+ const hit=await page.evaluate(()=>frontHits.at(-1))
+ await page.mouse.click(hit.x,hit.y)
+ await page.waitForFunction(()=>!!modal)
+ await page.evaluate(()=>{
+  v.routes.pop();voyages=[]
  })
  console.log(await page.evaluate(async()=>{dismiss();v.grief=tick;studio.update();await navigator.serviceWorker.ready;return await caches.keys()}))
  await page.waitForFunction(()=>navigator.serviceWorker.controller);const seedBefore=await page.evaluate(()=>{run=false;save('auto');return seed})

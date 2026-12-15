@@ -136,7 +136,7 @@ function urbanYear(t){
 }
 function annual(){
  for(const t of s.towns)if(t.pop&&regions[t.id].length){urbanYear(t);thoughtYear(t)}
- ideaFlows();congress()
+ ideaFlows();congress();assemblies()
 }
 // Institutions and schools change on the annual clock. An active project keeps its sunk work.
 const movements=words('共济 自决 重商 尚武 守成 平权 排外 享乐 护林 崇技')
@@ -251,7 +251,7 @@ function congress(){
   d.peace=fighting?0:d.peace+12
   d.trust=clamp(d.trust+(fighting?-.14:.009+(r.pact?.013:0)+(r.flow?.006:0))-.016*d.grudge-.012*(r.tension||0))
   const relation=clamp(d.trust-d.grudge*.42)
-  d.kind=fighting?'交战':d.grudge>.38?'停战谈判':relation>.84?'区域议会':relation>.7?'共同防御':relation>.56?'贸易协定':relation>.45?'互助协议':'接触'
+  d.kind=fighting?'交战':d.grudge>.38?'停战谈判':relation>.84?'友好条约':relation>.7?'共同防御':relation>.56?'贸易协定':relation>.45?'互助协议':'接触'
   d.trade=!fighting&&relation>.56;d.defend=!fighting&&relation>.7
   for(let [x,y] of [[n,o],[o,n]]){
    x.reputation=clamp(x.reputation*.96+.04*relation)
@@ -262,11 +262,11 @@ function congress(){
   if(prev!==d.kind&&d.kind!=='交战'){
    record(a,'外交',n.name+' 与 '+o.name+' · '+d.kind,'互信 '+round(d.trust*100)+'%，历史积怨 '+round(d.grudge*100)+'%')
   }
-  if(d.peace>360&&relation>.86&&(n.parent===o.id||o.parent===n.id)&&min(n.legitimacy,o.legitimacy)>.45)reunite(n,o)
+  if(canFederate(a,b,n,o,d))reunite(n,o)
  }
  for(let n of s.states)if(!n.end){
-  const friends=n.partners.filter(p=>p.trust>.84&&!s.states[p.id].end)
-  n.community=friends.length>=2
+  n.community=!!s.councils?.some(c=>c.kind==="区域联盟"&&c.members.includes(n.id))
+
   if(n.community)n.approval=clamp(n.approval+.025)
  }
 }
@@ -275,7 +275,7 @@ function aftermath(w,l,r){
  const shelter=nearest(l,s.towns,u=>u!==l&&u!==w&&u.pop&&u.war==null&&u.foodLevel>.55&&s.routes.some(q=>q.war==null&&((q.a===u.id&&q.b===l.id)||(q.b===u.id&&q.a===l.id))))
  if(shelter&&l.extra>30){
   let count=floor(l.extra*.035)
-  l.extra-=count;shelter.extra+=count;shelter.census+=count;l.census-=count
+  passage(l,shelter,'避难',count);l.extra-=count;shelter.extra+=count;shelter.census+=count;l.census-=count
   s.stats.move+=count;shelter.bilingual=l.language
   record(shelter,'迁徙',shelter.name+' 接纳 '+count+' 位避难者','来自'+l.name+'的家庭带来了自己的语言与手艺',null,r.war)
  }
@@ -284,4 +284,135 @@ function aftermath(w,l,r){
  const d=treaty(w,l)
  if(d){d.grudge=clamp(d.grudge+.32);d.peace=0;d.trust*=.55}
  if(n!==o)n.reputation=clamp((n.reputation??.5)-.04)
+}
+// Town allegiance is separate from membership in a treaty organisation.
+function provincialPressure(u,capital,n){
+ const remoteness=clamp(dist(u,capital)/(W*.32)),foreign=u.language!==capital.language
+ const size=clamp((n.members-3)/9)
+ const identity=u.identity??.15
+ const civic=clamp(R(capital,32)/14+F51(u,1)/12)
+ const share=n.members/max(1,s.towns.filter(q=>q.pop).length)
+ const mandate=n.legitimacy??.6
+ const autonomyCost=.014*remoteness+.008*foreign+.011*(u.colonial?1:0)+.019*identity+
+  .016*(n.burden||0)+.055*u.unrest+.012*size+.04*max(0,share-.45)+(share===1?.038:0)
+ // An election or succession exposes accumulated regional strain. Good local rule can settle it.
+ const succession=.5+.5*sin(tday()/94+randCell(n.id,s.seed)*6)
+ const concessions=.018+.013*civic+.017*mandate+(is51(u,10)?.01:0)
+ u.strain65=autonomyCost*(.65+.75*succession)-concessions
+ u.autonomy=clamp((u.autonomy||0)+u.strain65)
+}
+function devolve(n,towns){
+ const day=tday(),cap=s.towns[n.cap]
+ if(towns.length<2||day<(n.respite||0)||day-days(n.born)<180)return
+ const candidates=towns.filter(t=>t!==cap&&t.war==null&&day-days(t.born)>120)
+ const u=candidates.sort((a,b)=>b.autonomy-a.autonomy)[0]
+ if(!u||u.autonomy<.82)return
+ const group=[u]
+ for(const q of candidates.slice(1)){
+  if(group.length>=floor(towns.length/3))break
+  if(q.autonomy>.4&&dist(q,u)<dist(q,cap)*.85&&(u.language===q.language||dist(q,u)<W*.15))group.push(q)
+ }
+ const id=s.states.length,flag=coats[id%coats.length]===n.flag?coats[(id+1)%coats.length]:coats[id%coats.length]
+ const form=era(u)<3?'诸侯国':u.order>.56?'王国':'共和国'
+ let a={...structuredClone(n),id,parent:n.id,opinion:{[n.id]:-.12},partners:[],leagues:[],community:false,root:u.name,
+   cap:u.id,name:u.name+form,form,born:s.t,past:[],flag,allies:[],news:[],members:group.length,respite:day+360}
+ const fraction=group.length/towns.length
+ for(const k of ['cash','bank','debt','vault','bonds']){
+  a[k]=(n[k]||0)*fraction;n[k]=(n[k]||0)-a[k]
+ }
+ s.states.push(a);n.respite=day+144;n.members-=group.length
+ for(const q of group){
+  q.country=id;q.sovereign=u.id;q.color=flag;q.autonomy=.08;q.identity=.24;q.colonial=false
+ }
+ for(const q of towns)if(q.country===n.id)q.autonomy=(q.autonomy||0)*.66
+ for(const r of s.routes){
+  const x=s.towns[r.a].country,y=s.towns[r.b].country
+  if(x===id&&y===n.id||x===n.id&&y===id){r.truce=s.t+180*D;r.tension=.18}
+ }
+ record(u,'独立',a.name+' 从 '+n.name+' 分立',group.map(q=>q.name).join('、')+' 共立新政。距旧都 '+round(dist(u,cap))+' 格，原政权行政负担 '+round(100*(n.burden||0))+'%。双方保留商路。')
+}
+function joined(n,o){
+ return s.councils?.find(c=>c.kind==='区域联盟'&&c.members.includes(n.id)&&c.members.includes(o.id))
+}
+function canFederate(a,b,n,o,d){
+ if(!joined(n,o)||d.peace<720||d.trust<.96||n.end||o.end)return false
+ if(a.war!=null||b.war!=null||min(n.legitimacy,o.legitimacy)<.52||max(n.burden,o.burden)>.55)return false
+ if(n.members+o.members>max(3,s.towns.filter(t=>t.pop).length*.42))return false
+ const kin=n.parent===o.id||o.parent===n.id||n.parent!=null&&n.parent===o.parent
+ if(!kin&&!(n.members===1&&o.members===1&&d.peace>=1440))return false
+ const ties=a.language===b.language||a.bilingual===b.language||b.bilingual===a.language
+ return tday()%144===0&&min(a.open,b.open)>.32&&rand()<(ties?.22:.065)
+}
+function assemblies(){
+ const day=tday(),live=s.states.filter(n=>!n.end),byId=i=>s.states[i],cap=n=>s.towns[n.cap]
+ const groups=s.councils??=[]
+ const link=(n,i)=>n.partners?.find(p=>p.id===i)
+ const eligible=(n,i)=>{let p=link(n,i);return p&&p.trust>.65&&p.grudge<.2&&p.kind!=='交战'}
+ const regional=n=>groups.find(c=>c.kind==='区域联盟'&&c.members.includes(n.id))
+ function announce(c,n,txt){record(cap(n),'国际组织',c.name+' · '+txt,c.members.map(i=>byId(i).name).join('、')+' 各自保留国号、领土和内政。')}
+ function create(n,world,members){
+  const c={name:world?'万国议会':n.root+'共同体',kind:world?'世界议会':'区域联盟',members,chair:n.id,born:day,next:day}
+  groups.push(c);announce(c,n,'成立');return c
+ }
+ for(const c of [...groups]){
+  const local=c.kind==='区域联盟'
+  c.members=c.members.filter(i=>!byId(i).end)
+  for(const i of [...c.members]){
+   const n=byId(i),others=c.members.filter(j=>j!==i)
+   if(!local||!others.length)continue
+   if(others.some(j=>link(n,j)?.kind==='交战')||day-c.born>120&&!others.some(j=>link(n,j)?.trust>.4)){
+    c.members=others;announce(c,n,n.name+' 退出')
+   }
+  }
+  if(c.members.length<(local?2:3)){
+   if(c.members.length)record(cap(byId(c.members[0])),'国际组织',c.name+' 解散','成员不足，协定失效')
+   groups.splice(groups.indexOf(c),1)
+  }
+ }
+ if(day%36===0){
+  for(const n of live){
+   if(regional(n))continue
+   const partner=n.partners.filter(p=>!byId(p.id).end&&eligible(n,p.id)).sort((a,b)=>b.trust-a.trust)[0]
+   if(!partner)continue
+   const other=byId(partner.id),c=regional(other)
+   if(!c){create(n,false,[n.id,other.id]);continue}
+   if(c.members.length<6&&!c.members.some(i=>link(n,i)?.kind==='交战')&&c.members.filter(i=>eligible(n,i)).length>=Math.ceil(c.members.length/3)){
+    c.members.push(n.id);announce(c,n,n.name+' 加入')
+   }
+  }
+  const connected=live.filter(n=>n.partners.length)
+  let world=groups.find(c=>c.kind==='世界议会')
+  if(!world&&connected.length>=4&&connected.some(n=>era(cap(n))>=4||n.partners.length>=3)){
+    world=create(connected[0],true,connected.map(n=>n.id))
+  }
+  if(world)for(const n of connected)if(!world.members.includes(n.id)&&n.reputation>.23){
+   world.members.push(n.id);announce(world,n,n.name+' 入席')
+  }
+ }
+ for(const c of groups){
+  const states=c.members.map(byId),local=c.kind==='区域联盟'
+  if(!c.members.includes(c.chair))c.chair=c.members[0]
+  if(c.next>day)continue
+  c.next=day+72;c.chair=c.members[(c.members.indexOf(c.chair)+1)%states.length]
+  const towns=s.towns.filter(t=>t.pop&&c.members.includes(t.country))
+  const victim=towns.filter(t=>t.repair>0||t.foodLevel<.5).sort((a,b)=>a.foodLevel-b.foodLevel)[0]
+  const conflict=s.routes.find(r=>r.war!=null&&c.members.includes(s.towns[r.a].country)&&c.members.includes(s.towns[r.b].country))
+  const issue=conflict?'停战调停':victim?'跨境救济':local?'关税减免':'学术互访'
+  const votes=states.filter(n=>rand()<clamp(.43+n.reputation*.47+cap(n).open*.18-cap(n).hawk*.23)).length
+  const passed=votes>states.length/2
+  c.ballot={issue,votes,total:states.length,passed,day}
+  if(passed){
+   if(conflict){conflict.mediation=true;conflict.rounds=max(3,conflict.rounds||0)}
+   else if(victim){
+    const donors=towns.filter(t=>t.country!==victim.country&&t.foodLevel>1)
+    let amount=0
+    for(const t of donors.slice(0,5))if(withdraw(t,'麦谷',2)){gain(victim,'麦谷',2);amount+=2}
+    for(const n of states)if(n.id!==victim.country){let aid=n.vault*.012;n.vault-=aid;nation(victim).vault+=aid}
+    c.ballot.aid=victim.name+' 收到 '+amount+' 份麦谷及财政援助'
+   }else if(local)c.freeUntil=day+96
+   else for(const t of towns){t.learning+=1.5;t.open=clamp(t.open+.008)}
+  }
+  if(c.lastIssue!==issue||conflict)record(cap(byId(c.chair)),'国际组织',c.name+' · '+issue+(passed?'通过':'未通过'),votes+' / '+states.length+' 票赞成。'+(c.ballot.aid||'轮值主席国为'+byId(c.chair).name))
+  c.lastIssue=issue
+ }
 }
