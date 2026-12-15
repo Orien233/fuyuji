@@ -313,6 +313,7 @@ function craftSound(t,focus){
  if(t<nextCraft||!run||modal&&modal!=='mix'||roomId||skipTo)return
  nextCraft=t+.75
  const candidates=[]
+ for(const p of v.visitors||[])if(soundCues[p.sound]&&dist(p,focus)<32&&tick-p.at>=6)candidates.push({source:p.sound,p,rank:10})
  for(const p of v.people){
   const source=p.sound==='木门'?'木门':p.walk?(p.pose==='guard'?'守夜':'步行'):p.sound
   if(!soundCues[source]||dist(p,focus)>45)continue

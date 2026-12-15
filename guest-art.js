@@ -64,7 +64,7 @@ function thumbnail72(code){
  const c=p.getContext('2d');c.translate(16,32)
  paint72(c,code,null,'idle',0);return p
 }
-function paint72(c,code,item,pose,t,face=1){
+function paint72(c,code,item,pose,t,face=1,sound=''){
  const o=sheet72(code),g=o.images
  c.save();c.imageSmoothingEnabled=false;c.scale(face,1)
  if(o.type===2){c.scale(1.7,1.7);c.drawImage(g[0],-8,-17);c.restore();return}
@@ -88,6 +88,12 @@ function paint72(c,code,item,pose,t,face=1){
  if(f.expression==='blink'||bed){c.save();c.translate(0,-22);c.scale(1,.24);draw(2,-6,0);c.restore()}else draw(2,-6,-24)
  draw(3,-10,-32)
  if(chat&&f.expression==='talk'){c.fillStyle='#8d4140';c.fillRect(-1,-20,3,2)}
+ if(work&&soundCues[sound]?.bus>=24&&soundCues[sound].bus<=34){
+  station(c,{face:1,sound,id:0},t,{guestHand(x,y){
+   c.save();c.translate(7,-17);c.rotate(-Math.atan2(x-7,y+17));draw(6,-3,0);c.restore()
+  }})
+  c.restore();return
+ }
  c.save();c.translate(7,-17);c.rotate(work?.8+Math.sin(t*6)*.65:chat?.8+.33*Math.sin(t*4):d*.17)
  draw(6,-3,0)
  if(where===0&&!work)prop(0,7)

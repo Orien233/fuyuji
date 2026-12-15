@@ -103,7 +103,7 @@ function spatial(table,pad=14){
  return near
 }
 function mergeView(a,first){
- let old=first?null:v;
+ let old=first?null:v;visitors72.merge(a,old)
  if(!a.towns)for(let k of ['towns','routes','sites','wonders'])a[k]=old[k];
  else if(old)for(let i=0;i<a.routes.length;i++)a.routes[i].road??=old.routes[i].road;
  a.contacts??=old?.contacts||[];a.buildings=old?.buildings||[];
@@ -506,6 +506,7 @@ function island(reset=true){actorCache.clear();frame=canvas(2,2);
 function homeView(){if(!geo)return;const origin=v?.towns?.[0]||geo.origin;cx=origin.x;cy=origin.y+3;scale=clamp(min(vw/376,vh/246),2.15,3.6);tracking=false;camera()}
 function camera(){
  let side=!$('detail').hidden&&vw>760?170:0,up=!$('detail').hidden&&vw<=760?vh*.19:0;
+ visitors72.camera72()
  if(tracking&&selected){let p=interp(selected);cx=p.x;cy=p.y}
  let z=scale*8;cx=(cx%W+W)%W;cy=clamp(cy,0,H);
  ox=round(vw*.5-side-cx*z);oy=round(vh*.516-up-cy*z);
@@ -822,6 +823,7 @@ function render(t){
   if(p.issue){rect(c,7,-24,2,4,'#ff5d3a');rect(c,7,-19,2,2,'#ffe36e')}
   c.restore()
  }
+ visitors72.draw(c,t,inView,coarse)
  if(!coarse&&scale>.65)for(const r of v.routes)if(r.war!=null)battleFront(c,r,t,inView)
  if(coarse)c.restore();else ctx.drawImage(c.canvas,ox+(X-1)*scale,oy+(Y-1)*scale,c.canvas.width*scale,c.canvas.height*scale);
  if(scale*8*W>vw&&(ox>0||ox+W*8*scale<vw)){let dx=ox>0?ox-W*8*scale:ox+W*8*scale;ctx.drawImage(atlas.canvas,dx,oy,W*8*scale,H*8*scale)}
@@ -1115,6 +1117,7 @@ function show(t,html,key='info'){
 function dismiss(){modal='';$('shade').hidden=true}
 function msg(kind,o={}){worker?.postMessage({kind,...o})}
 function start(n,data=null,slotId=null){
+ visitors72.reset();pendingGuestSave72=false
  pavement=null;atlasImage=null;maskKey='';perspective=-1;resourceFilter=-1;stage(2,'铺展海面');++roll;started=true;broken=false;writing=false;stopPool();pendingTicks=replayTo=0;caught=null;hiddenStamp=null;skipTo=0;pendingUI();
  worker?.terminate();dismiss();closeProfile();busy=true;run=true;carry=0;pid=-1;selected=null;slot=slotId||randomSlot();lastSave=Date.now();seed=n;v=null;geo=null;tick=16;hover=null;$('tip').hidden=true;studio?.reset();
  let url='./sim.js'
@@ -1140,6 +1143,7 @@ function start(n,data=null,slotId=null){
   }
   if(r.type=='detail'&&r.p?.id===pid){detail=r.p;selected=v.people.find(p=>p.id===pid)||detail;relNames=r.names;kids=r.kids;inspect()}
   if(r.type=='read'&&r.token==readSeq&&modal=='read')report(r.page,r.id,r.data);
+  if(r.type==='guest')visitors72.accept(r)
   if(r.type=='save')storeSave(r);
   if(r.type=='error'){$('birth').hidden=true;if(!v)recoverPrompt('载入失败，已保留旧存档。');console.error(r.stack);busy=false;run=false;toast('模拟已暂停　'+r.msg,10000)}
  };
@@ -1300,7 +1304,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
 
 
  if(page=='residents'){
-  name='居民名册';h=grid([['人口',compact(data.count)],['代表人物',L.length],['出生',compact(stat.birth+data.ledger.birth)],['世代',data.gen]]);
+  name='居民名册';h=item('异乡来客',v.visitors.length+' / 5 · 管理与导入','guests72',0)+grid([['人口',compact(data.count)],['代表人物',L.length],['出生',compact(stat.birth+data.ledger.birth)],['世代',data.gen]]);
   h+='<input id="filter" style="width:100%" placeholder="搜索姓名、聚落或职业" aria-label="搜索居民"><div id="roster"></div>';
   show(name,h);let draw=()=>{$('roster').innerHTML=L.filter(p=>(p.name+where(p.town)+(p.profession||roles[p.role])).includes($('filter').value)).map(p=>item(p.name+'　'+muted(where(p.town)),(p.profession||roles[p.role])+'　'+job(p),'person',p.id)).join('')};$('filter').oninput=draw;draw();return
  }
@@ -1497,7 +1501,7 @@ function commitRecord(r){
   box.put(r);ok=true
  };
  tx.oncomplete=()=>{
-  if(r.mode=='auto'&&id==slot){writing=false;if(ok&&autoSave){trackSlot(id);journal(sleeping)}}
+  if(r.mode=='auto'&&id==slot){writing=false;if(ok&&autoSave){trackSlot(id);journal(sleeping)}if(pendingGuestSave72){pendingGuestSave72=false;save('auto')}}
   if(r.mode=='copy')toast('独立副本已保存');saves()
  };tx.onabort=writeError
 }
@@ -1830,7 +1834,7 @@ function sheet5(id){
 sheet5('dialog');sheet5('detail');
 
 function settings(){
- show('世界与存档','<div class="spread">'+muted('浮屿纪 7.1　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
+ show('世界与存档','<div class="spread">'+muted('浮屿纪 7.1　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+item('异乡来客',v.visitors.length+' / 5 · 导入人物和手持物','guests72',0)+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
  [['labels','居民姓名'],['fx','天气、飞鸟与对话气泡'],['autoSave','自动保存与离线补算']].map(([k,n],i)=>'<label class="item">'+n+'<input id="'+k+'" type="checkbox" '+([labels,fx,autoSave][i]?'checked':'')+'></label>').join('')+
  title('新世界')+'<label class="item">轻量地图　12,288 × 8,064<input type="checkbox" id="lite" '+((localRead('isle50:lite')??((navigator.deviceMemory||8)<=2))?'checked':'')+'></label>'+'<div class="row"><input type="number" min="1" id="seed" aria-label="世界种子" value="'+seed+'">'+btn('随机','dice')+btn('开启世界','new',0,'action primary')+'</div><p>保留原种子可以重演开局。开启新世界前，请保存想保留的进度。</p>'+
  title('存档')+'<div class="row">'+btn('保存副本','copy')+btn('导出','export')+btn('导入','import')+'</div><div id="saves"></div>'+title('观察方式')+'<p>拖动平移，滚轮或双指缩放。点击居民看决策与对话，点击建筑看生产与沿革。点左上角的数字查看居民、聚落和知识。点击日期快速推演，点缩略图跳转，空格暂停，H 隐藏界面。</p>','settings');
@@ -1847,7 +1851,8 @@ document.addEventListener('click',e=>{
  case 'ore':resourceFilter=+n;dismiss();setLayer(1);break;
  case 'power':setPower(+n);break;
   case 'stats':$('perf').hidden=!$('perf').hidden;break;
-  case 'manage':settings();break;
+  case 'guests72':visitors72.open();break;
+ case 'manage':settings();break;
   case 'retry':location.reload();break;
   case 'diceStart':start(randomSeed());break;
   case 'none':break;case 'speed':dismiss();setSpeed(+n);break;
@@ -1921,6 +1926,7 @@ world.onpointermove=e=>{
 world.onpointerup=e=>{
  let q=point(e);touches.delete(e.pointerId);
  if(drag&&!drag.moved&&v&&!document.body.classList.contains('zen')){
+  if(visitors72.hit72(q)){drag=null;return}
   const front=frontAt(q);if(front){read("story",front.id);drag=null;return}
   if(layer==1){toast(oreTip(q),4500);drag=null;return}let t=townAt(q),p=hit(q),b=building(q),w=hitWonder(q);if(w&&!p&&!chartMode){read('wonder',w.id);drag=null;return}
   let beacon=!chartMode&&v.towns.find(u=>u.beacon&&u.pop&&abs(q.x-screen(u.beacon).x)<scale*22&&q.y<=screen(u.beacon).y+3&&q.y>=screen(u.beacon).y-54*scale);

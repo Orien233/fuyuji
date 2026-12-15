@@ -170,7 +170,7 @@ function station(c,p,t,o){
  const wood='#885537',rim='#ebbb79',iron='#b5c8ce',dark='#344350',light='#b8ffd9'
  c.save();c.scale(p.face||1,1)
  const table=()=>{rect(c,6,-6,14,2,wood);rect(c,7,-4,2,4,wood);rect(c,17,-4,2,4,wood)}
- function hand(x,y){reach(c,o,x,y)}
+ function hand(x,y){if(o.guestHand)o.guestHand(x,y);else reach(c,o,x,y)}
  function lever(){
   hand(5,-10+b)
   c.save();c.translate(7,-10+b);c.rotate(.35+.9*f)
