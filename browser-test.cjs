@@ -59,6 +59,42 @@ async function main(){
    return [peaks.length,min(...peaks),max(...peaks)]
   })
   console.log('offline voices and peak range',result)
+  for(const key of ['daily','sleep','drizzle','storm','after']){
+   const pcm=await page.evaluate(async k=>{
+    const original=sleepMode
+    sleepMode=k==='sleep'
+    try{
+     const ctx=new OfflineAudioContext(1,24000*12,24000),rig=audioWorld(ctx)
+     rig.master.gain.value=master71()
+     if(['daily','sleep'].includes(k)){
+      const keys=k==='sleep'?['铁矿井','纺织坊','翻页']:['铁矿井','伐木营','水车坊','纺织坊','翻页']
+      keys.forEach((q,i)=>{if(!rig.renderCue(soundCues[q],.4+i*(k==='sleep'?4.7:2.3),0,.91))throw Error(q+' silent')})
+     }else rig.rainSample71(({drizzle:3,storm:5,after:6})[k],.05,11.7)
+     const samples=(await ctx.startRendering()).getChannelData(0)
+     let pk=0
+     for(const x of samples)pk=max(pk,abs(x))
+     if(pk<.0001||pk>.6)throw Error(k+' peak '+pk)
+     return Array.from(samples,x=>round(clamp(x*(k==='sleep'||k==='daily'?4:14),-1,1)*32767))
+    }finally{sleepMode=original}
+   },key)
+   if(process.env.AUDIO71==='1'){
+   const wav=Buffer.alloc(44+pcm.length*2)
+   wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8)
+   wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22)
+   wav.writeUInt32LE(24000,24);wav.writeUInt32LE(48000,28);wav.writeUInt16LE(2,32)
+   wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(pcm.length*2,40)
+   pcm.forEach((v,i)=>wav.writeInt16LE(v,44+i*2))
+   fs.mkdirSync('docs',{recursive:true});fs.writeFileSync('.check-'+key+'.wav',wav)
+
+   }
+  }
+  await page.evaluate(()=>{
+   const clock=rainClock71()
+   if(clock(0,true,0,2,false)||clock(1,false,0,2,false)||clock(6,false,0,2,false))throw Error('short rain')
+   clock(10,true,0,2,false)
+   if(clock(13,true,0,2,false)!==1||clock(26,true,0,2,false)!==3||clock(32,false,0,2,false)!==6||clock(50,true,0,2,false)!==0||clock(113,true,0,2,false)!==0||clock(125,true,0,2,false)!==1)throw Error('rain timing')
+   if(clock(126,true,0,0,false)!==0||clock(127,true,4,0,true)!==3)throw Error('rain preference')
+  })
   if(process.env.ISLE_DEMO==='1'){
    const pcm=await page.evaluate(async()=>{
     const keys=['铁矿井','煤井','伐木营','锯木坊','水车坊','陶坊','纺织坊','竹林','雨落林间']
@@ -78,6 +114,20 @@ async function main(){
   }
  }
  await page.click('#listen66 summary')
+ await page.click('[data-band="2"]')
+ await page.click('[data-mute="12"]')
+ await page.click('[data-mute="12"]')
+ await page.check('#lullaby')
+ await page.waitForTimeout(400)
+ await page.click('[data-listen="12"]')
+ await page.screenshot({path:'.check-sleep71.png'})
+ await page.uncheck('#lullaby')
+ await page.click('[data-band="0"]')
+ await page.setViewportSize({width:390,height:844})
+ await page.selectOption('#rain71','1')
+ await page.click('[data-stage="3"]')
+ if(!await page.evaluate(()=>$('mixer71').scrollWidth<=$('dialog').clientWidth))throw Error('mixer overflow')
+ await page.setViewportSize({width:1280,height:800})
  await page.click('[data-room="1"]')
  await page.evaluate(()=>document.querySelector('#napMin').closest('details').open=true)
  await page.click('#keepMix')
@@ -156,6 +206,8 @@ async function main(){
  if(await page.locator('#list7>.node71').count()!==14)throw Error('discipline count')
  await page.click('#list7 .line71')
  await page.click('#list7 .sub71 .line71')
+ await page.click('#list7 .sub71 .sub71 .line71')
+ await page.locator('#list7 .item').first().waitFor()
  await page.screenshot({path:'.check-directory.png'})
  await page.fill('#query7','动力飞机')
  await page.locator('#list7 .item').last().click()
@@ -163,6 +215,7 @@ async function main(){
  await page.locator('#home7').selectOption({index:1})
  if(!await page.evaluate(()=>$('home7').value!==$('other7').value))throw Error('Duplicate comparison')
  await page.locator('#focus7 [data-edge="-1"]').click()
+ if(!await page.evaluate(()=>$('map71').querySelector('svg').clientWidth>500&&$('map71').querySelectorAll('path').length>0))throw Error('diagram edges')
  await page.screenshot({path:'.check-graph.png'})
  await page.click('#locate71')
  await page.waitForSelector('.item.current71')

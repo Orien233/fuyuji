@@ -32,3 +32,27 @@
  #dialog .line71{font-size:13px}
  .fig71{font-size:11px}
 }
+.now71{padding:14px;background:linear-gradient(118deg,#17273a,#343353);border:1px solid #827a83;position:relative}
+#heard{color:#ffdfa1;margin:7px 0 0;min-height:26px;padding-right:50px}
+#mixToggle{position:absolute;right:9px;top:8px}
+#dialog #mixer71 .bar71 button:last-child{flex:1.5}
+.lane71{display:grid;grid-template-columns:1.4fr 1.5fr 40px 44px 30px 30px;gap:4px;align-items:center;padding:9px 0;border-bottom:1px solid #70828640;font-size:13px}
+.lane71 input{min-width:0;width:100%;accent-color:#9fdac5}
+.lane71 div:before{content:'◆';font-size:9px;margin-right:5px;color:#697184}
+.sounding71 div:before{color:#a8edce}
+#dialog .lane71 button,#dialog #mixer71 .row71 button,#dialog #atlas7 .row71 button{background:#3b4057;border:1px solid #626688;color:#feebd1;padding:5px 2px;font-size:12px}
+#dialog #mixer71 .row71 button{padding:6px 9px}
+#dialog #mixer71 .row71 label{margin-right:auto}
+#mixer71 .row71 input{vertical-align:middle}
+@media(max-width:520px){
+ .lane71{grid-template-columns:87px 1fr 32px 34px 25px 25px;gap:2px;font-size:12px}
+ #dialog #mixer71 .bar71 button{font-size:12px}
+ .lane71 small{font-size:11px}
+}
+#map71 svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#focus7{scroll-margin-top:58px}
+#dialog .branch71.known71{color:#95ead2;border-color:#82b7aa}
+#dialog .branch71.import71{color:#c4b4ff;border-color:#a995e1}
+#dialog .branch71.busy71{color:#ffcc78}
+#dialog .branch71.current71{color:#ffdc89;background:#4b3847}
+#dialog #atlas7 [data-zoom]{min-width:32px;padding:4px;background:#444558}
