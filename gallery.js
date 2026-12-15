@@ -75,10 +75,10 @@ function showAtlas7(data,initial){
   const state=(t,i)=>{
    const q=graph7[i],lot=t.lots[i]
    if(lot){
-    const from=lot.from===t.id?'本地':'进口 · '+v.towns[lot.from].name
+    const from=lot.from===t.id?'本地':'进口 · '+v.towns[lot.from]?.name
     return from+' · '+(lot.q<2?'原型':!lot.life?'损坏':!condition7(t,i)?'停用':'在用 ×'+lot.qty)
    }
-   if(known7(t,i))return q.shape<0?'已掌握':t.stockFrom[q.name]!=null?'上次到货 · '+v.towns[t.stockFrom[q.name]].name:'当地已有'
+   if(known7(t,i))return q.shape<0?'已掌握':t.stockFrom[q.name]!=null?'上次到货 · '+v.towns[t.stockFrom[q.name]]?.name:'当地已有'
    if(t.legacy.includes(i))return '旧档遗留 · 待复核'
    if(t.courses[i])return '验证中'
    return ready7(t,i)?'前置已齐':'缺前置'
@@ -154,7 +154,7 @@ function impact7(c,r,time){
  if(!r.impact7)return
  const high=r.impact7===3
  oval(c,0,3,high?24:12,high?8:4,'#3d282898')
- if(!time||scale<1.2)return
+ if(!time||sleepMode||!fx||scale<1.2)return
  const u=(time/(high?10:5)+r.a*.16)%1
  if(u>.74)return
  c.save()

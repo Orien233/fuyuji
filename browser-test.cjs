@@ -127,9 +127,22 @@ async function main(){
   dismiss()
   const i=cell(v.towns[0])
   enqueueTrips([{a:0,b:1,kind:'渡海拓殖',crew:[0],count:8,road:[i-6,i-5],sea:true}],true)
-  v.routes.push({war:1,tiers:[1,2],started:days(tick)-24,a:0,b:1,phase:'交战',road:[i-1,i,i+1]})
+  v.routes.push({war:1,tiers:[3,4],impact7:3,started:days(tick)-24,a:0,b:1,phase:'交战',road:[i-1,i,i+1]})
   cx=v.towns[0].x;cy=v.towns[0].y;scale=3;render(3)
   if(!frontAt(frontHits.at(-1))||dispatchBox.hidden)throw Error('missing overlay')
+ })
+ await page.evaluate(()=>{
+  const c=document.createElement('canvas');c.width=200;c.height=200
+  const ctx=c.getContext('2d');ctx.translate(100,110)
+  const old=sleepMode,prevScale=scale;scale=3
+  for(let level=1;level<=3;level++){
+   const draw=t=>{ctx.clearRect(-100,-110,200,200);impact7(ctx,{a:0,impact7:level},t);return c.toDataURL()}
+   sleepMode=false
+   if(draw(2.4)===draw(3.4))throw Error('missing impact '+level)
+   sleepMode=true
+   if(draw(2.4)!==draw(3.4))throw Error('moving in sleep mode')
+  }
+  sleepMode=old;scale=prevScale
  })
  await page.screenshot({path:'.check-battle.png'})
  const hit=await page.evaluate(()=>frontHits.at(-1))

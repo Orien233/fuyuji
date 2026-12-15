@@ -53,5 +53,20 @@ function check(){
  assert(!known7(b,g)&&!invent7(b,plane))
  b.grid=0;assert(!condition7(b,plane))
  b.grid=1;b.study7.lots[plane].life=0;assert(!condition7(b,plane))
+ // Topological walk with plentiful material checks every study and prototype gate.
+ for(const name of ['木材','零件','木板','电力'])gain(a,name,10000)
+ for(const id of order7){
+  const n=graph7[id]
+  if(n.mode==='site')a.study7.sites[n.plan]=1
+  if(n.mode==='stock')gain(a,n.name,10)
+  if(known7(a,id))continue
+  assert(ready7(a,id),n.name+' missing: '+n.need.filter(i=>!known7(a,i)).map(i=>graph7[i].name))
+  if(n.mode==='study')assert(learn7(a,id),n.name)
+  if(n.mode==='make'){
+   assert(invent7(a,id),n.name)
+   s.t+=D;assert(invent7(a,id)&&condition7(a,id),n.name)
+  }
+  assert(known7(a,id),n.name)
+ }
  console.log({counts,edges,flight:depend.size,preModern:graph7.filter(n=>n.shape<0&&n.era<4).length})
 }
