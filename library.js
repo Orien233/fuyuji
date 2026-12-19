@@ -51,15 +51,13 @@ function showAtlas7(data,initial,globalView=false){
 
  const tabs=['总览','学科','年代','产物','图谱']
  show('文明知识志','<section id="atlas7"><div class="bar71">'+tabs.map((n,i)=>'<button data-tab="'+i+'">'+n+'</button>').join('')+'</div>'+
- '<div class="row71">'+select('scope71','<option value="world">世界累计</option><option value="local">当地掌握</option><option value="both">两地对照</option>')+select('home7',options)+select('other7',options)+'</div>'+
+ '<div class="row71">'+select('scope71','<option value="world">世界累计</option><option value="local">当地掌握</option>')+select('home7',options)+'</div>'+
  '<div id="total71"></div><input type="search" id="query7" placeholder="搜索知识或产物，定位到目录" aria-label="搜索知识或产物">'+
- '<div class="row71">'+select('filter7',['全部','已发现','前置满足','仅产物','进口','历史遗留','仅当地掌握','仅对方掌握','待复核原型','停用或损坏','未发现','研究中','失传'].map((n,i)=>'<option value="'+i+'">'+n+'</option>').join(''))+
+ '<div class="row71">'+select('filter7',['全部','已发现','前置满足','仅产物','进口','历史遗留',null,null,'待复核原型','停用或损坏','未发现','研究中','失传'].map((n,i)=>!n?'':'<option value="'+i+'">'+n+'</option>').join(''))+
  '<button id="fold71">收起全部</button><button id="back71">返回目录</button></div><div id="why7"></div><div id="focus7"></div><div id="list7"></div></section>','atlas')
  const el=$('atlas7')
  $('home7').value=towns.find(t=>t.id===initial)?.id??towns[0].id
- $('other7').value=(towns.find(t=>t.id!==+$('home7').value)||towns[0]).id
  let offset=0,id=goods7.get('动力飞机'),hist=[]
- const title7=(n)=>n.shape>=0?'<canvas data-icon="'+n.id+'" width="20" height="23"></canvas>':''
 
  let tab=0,previous=1,zoom=1,locate=-1
  const open=new Set(localRead('isle71:open')||[])
@@ -74,13 +72,12 @@ function showAtlas7(data,initial,globalView=false){
  }
  const recent=Object.keys(data.first).map(Number).filter(i=>data.first[i]?.[0]).sort((i,j)=>data.first[j][0]-data.first[i][0])
  function draw(){
-  const scope=$('scope71').value,world=scope==='world',dual=scope==='both'
-  $('other7').hidden=!dual&&tab!==4
+  const scope=$('scope71').value,world=scope==='world'
   $('home7').hidden=world&&tab>0&&tab!==4
   $('back71').hidden=tab!==4
   $('fold71').hidden=tab===0||tab===4
   el.querySelectorAll('[data-tab]').forEach(p=>p.classList.toggle('active71',+p.dataset.tab===tab))
-  const a=towns.find(t=>t.id===+$('home7').value),b=towns.find(t=>t.id===+$('other7').value)
+  const a=towns.find(t=>t.id===+$('home7').value)
   const text=$('query7').value.trim(),filter=+$('filter7').value
   const state=(t,i)=>{
    const q=graph7[i],lot=t.lots[i]
@@ -103,9 +100,9 @@ function showAtlas7(data,initial,globalView=false){
   const studying=i=>world?work.has(i):a.busy.has(i)
   const status=i=>found(i)?world&&!live.has(i)?graph7[i].shape>=0?'曾有记录':'失传':'已发现':studying(i)?'研究中':world?'未发现':state(a,i)
   const progress=ids=>{
-   let x=0,y=0,r=0
-   for(const i of ids){if(found(i))x++;if(dual&&has(i,b))y++;if(studying(i))r++}
-   return '<span class="fig71">'+(r?'研究中 '+r+'　':'')+x+' / '+ids.length+(dual?'　·　'+y+' / '+ids.length:'')+'</span><i class="meter71"><i style="width:'+100*x/ids.length+'%"></i></i>'
+   let x=0,r=0
+   for(const i of ids){if(found(i))x++;if(studying(i))r++}
+   return '<span class="fig71">'+(r?'研究中 '+r+'　':'')+x+' / '+ids.length+'</span><i class="meter71"><i style="width:'+100*x/ids.length+'%"></i></i>'
   }
   const tag71=i=>a.lots[i]?.from!=null&&a.lots[i].from!==a.id?'import71':found(i)?'known71':studying(i)?'busy71':''
   const matches=i=>{
@@ -117,8 +114,6 @@ function showAtlas7(data,initial,globalView=false){
     case 3:return q.shape>=0
     case 4:return tag71(i)==='import71'||q.mode==='stock'&&known7(a,i)&&a.stockFrom[q.name]!=null
     case 5:return a.legacy.includes(i)
-    case 6:return has(i,a)&&!has(i,b)
-    case 7:return !has(i,a)&&has(i,b)
     case 8:return a.lots[i]?.q===1
     case 9:return a.lots[i]?.q>=2&&!condition7(a,i)
     case 10:return !found(i)
@@ -129,7 +124,7 @@ function showAtlas7(data,initial,globalView=false){
   }
   const row=i=>{
    const q=graph7[i]
-   return '<button class="item '+tag71(i)+'" data-edge="'+i+'"><span>'+title7(q)+(found(i)?'✓ ':studying(i)?'◉ ':'◇ ')+q.name+'</span><small>'+esc(dual?state(a,i)+' / '+state(b,i):world?status(i):state(a,i))+'</small></button>'
+   return '<button class="item '+tag71(i)+'" data-edge="'+i+'"><span>'+(found(i)?'✓ ':studying(i)?'◉ ':'◇ ')+q.name+'</span><small>'+esc(world?status(i):state(a,i))+'</small></button>'
   }
   const section=p=>[...p.children].sort(([a],[b])=>epochs71.indexOf(a)-epochs71.indexOf(b)).map(([label,d])=>{
    if(filter&&!d.ids.some(matches))return ''
@@ -142,13 +137,13 @@ function showAtlas7(data,initial,globalView=false){
   $('why7').innerHTML=$('focus7').innerHTML=$('list7').innerHTML=''
   if(tab===4){
    $('focus7').innerHTML=diagram71(id,tag71)+
-box(line('<b>'+title7(n)+n.name+'</b>',hist.length?'<button class="action" data-edge="-1">上一步</button>':groups7[n.g])+
-   '<button class="action" id="locate71">在目录中定位</button>'+line(esc(a.name),esc(state(a,id)))+line(esc(b.name),esc(state(b,id)))+
+box(line('<b>'+n.name+'</b>',hist.length?'<button class="action" data-edge="-1">上一步</button>':groups7[n.g])+
+   '<button class="action" id="locate71">在目录中定位</button>'+line(esc(a.name),esc(state(a,id)))+
    (first?.[0]?muted('首次记录 · '+esc(v.towns[first[1]]?.name)+' · '+short(first[0])+(first[2]?' · '+esc(first[2]):'')):'')+
    (n.mode==='rank'?line('作用',n.d<12?effects[n.d]:n.d<26?schools[n.d-12]+'研究':n.d<72?branches[n.d-26].effect:projects51[n.d-72].effect||'前沿工程'):n.mode==='study'?muted('积累'+groups7[n.g]+'经验，推动同领域研究'):'')+
    (n.mode==='stock'?line('当地库存',a.inventory71[n.name]||0):'')+
    (lot?line('工艺与状态',esc(lot.used)+' · 耐久 '+lot.life):'')+
-   (n.shape>=0?line('展示位置',n.mode==='site'?'建筑':n.mode==='stock'?'集市摊位':placement7[n.shape]+' · 展台'):'')+
+   (n.mode==='site'?line('地图','建成后显示建筑'):n.name==='汽车'?line('地图','公路行车'):n.name==='电灯'?line('地图','为通电的街道照明'):n.name==='木材'?line('地图','早期余材堆放在村边'):'')+
    (n.mode==='make'?muted(n.era>=5?'工坊需电力及可用工业材料，原型需再次复核':'工坊需当地材料，原型需再次复核'):'')+
    (n.need.length?title('全部前置')+'<div class="strip">'+n.need.map(chip).join('')+'</div>':'')+
    (n.any.length?title('任选其一')+'<div class="strip">'+n.any.map(chip).join('')+'</div>':'')+
@@ -161,16 +156,15 @@ box(line('<b>'+title7(n)+n.name+'</b>',hist.length?'<button class="action" data-
    $('list7').dataset.count=list.length
   }else if(tab===0){
    const targets=featured7.filter(i=>!has(i,a)).map(i=>[i,graph7[i].need.filter(j=>!known7(a,j)).length+Number(graph7[i].any.length>0&&!graph7[i].any.some(j=>known7(a,j)))]).filter(x=>x[1]).sort((a,b)=>a[1]-b[1])
-   $('why7').innerHTML=title('研究方向')+pref(a)+pref(b)+muted((a.why||[]).join(' · '))+
-   '<details><summary>两地专长与研究条件</summary>'+line(esc(a.name),strength(a))+line(esc(b.name),strength(b))+
-    muted('各地验证最多的三个专题领域 · 在用成品每件贡献 0.4% 同领域研究速度，最多 4%')+
-    groups7.map((group,j)=>line(group,'专题 '+a.depth[j]+' / '+b.depth[j]+'　实物 '+(a.practice?.[j]||0)+' / '+(b.practice?.[j]||0))).join('')+'</details>'+
+   $('why7').innerHTML=title('研究方向')+pref(a)+muted((a.why||[]).join(' · '))+
+   '<details><summary>当地专长与研究条件</summary>'+line(esc(a.name),strength(a))+
+    muted('当地验证最多的三个专题领域 · 在用成品每件贡献 0.4% 同领域研究速度，最多 4%')+
+    groups7.map((group,j)=>line(group,'专题 '+a.depth[j]+'　实物 '+(a.practice?.[j]||0))).join('')+'</details>'+
    (a.history.length?'<details><summary>当地近期成果</summary>'+a.history.map(([when,i,txt])=>line(chip(i),esc(txt)+' · '+short(when))).join('')+'</details>':'')
 
    $('list7').innerHTML=title(world?'最近突破':'当地突破')+(world?recent.slice(0,5):a.history.slice(0,5).map(x=>x[1])).map(i=>line(chip(i),world?esc(v.towns[data.first[i]?.[1]]?.name)+' · '+short(data.first[i][0]):esc(a.name)+' · '+short(a.history.find(h=>h[1]===i)[0]))).join('')+
    title('当地研究瓶颈')+targets.slice(0,4).map(([i,m])=>line(chip(i),'缺 '+m+' 项前置')).join('')+item('传统课程与物资记录','发现者、解锁与生产','archive71',0)
   }else $('list7').innerHTML=section(tree71(tab))||muted('没有符合条件的条目')
-  el.querySelectorAll('canvas').forEach(c=>emblem7(c.getContext('2d'),graph7[c.dataset.icon],10,19))
   if(locate>=0){
    const hit=$('list7').querySelector('[data-edge="'+locate+'"]')
    hit?.classList.add('current71');hit?.scrollIntoView({block:'center'});locate=-1
@@ -201,11 +195,7 @@ box(line('<b>'+title7(n)+n.name+'</b>',hist.length?'<button class="action" data-
  el.oninput=e=>{
   if(e.target.id==='query7'||e.target.id==='filter7'){
    if(tab===4)tab=previous
-   if(e.target.id==='filter7'&&[6,7].includes(+e.target.value))$('scope71').value='both'
    if(e.target.id==='filter7'&&[3,4,8,9].includes(+e.target.value))tab=3
-  }
-  if(towns.length>1&&$('home7').value===$('other7').value){
-   $(e.target.id==='home7'?'other7':'home7').value=towns.find(t=>t.id!==+$('home7').value).id
   }
   offset=0;draw()
  };draw()

@@ -183,10 +183,23 @@ async function main(){
  await page.waitForFunction(()=>$('contents').innerText.includes('疆域与协定'))
  await page.evaluate(()=>{
   dismiss()
-  const i=cell(v.towns[0])
+  const i=cell(v.towns[0])+14
+  const mid=pos(i)
+  window.oldBins73=peopleBins;peopleBins=new Map()
+  window.oldArmy73=v.towns.slice(0,2).map(t=>t.army)
+  for(let side=0;side<2;side++){
+   v.towns[side].army=3
+   const dir=side?-1:1
+   for(let j=0;j<3;j++){
+    const p={...v.people[side*3+j],town:side,age:40,army:true,pose:'army',walk:false,k:'army',engaged:true,tier:side?1:2,inside:-1,face:dir,x:mid.x-dir*(side?21:13)/8,y:mid.y+(j-1)*27/8}
+    addIndex(peopleBins,p.x,p.y,p)
+   }
+  }
   enqueueTrips([{a:0,b:1,kind:'渡海拓殖',crew:[0],count:8,road:[i-6,i-5],sea:true}],true)
-  v.routes.push({war:1,tiers:[3,4],impact7:3,started:days(tick)-24,a:0,b:1,phase:'交战',road:[i-1,i,i+1]})
-  cx=v.towns[0].x;cy=v.towns[0].y;scale=3;render(3)
+  v.routes.push({war:1,tiers:[2,1],impact7:0,started:days(tick)-2,a:0,b:1,phase:'交战',road:[i-1,i,i+1]})
+  cx=mid.x;cy=mid.y;scale=3;render(3)
+  const troops=hits.filter(o=>o.p.army)
+  if(troops.length!==6||troops.some(o=>hit({x:o.x,y:o.y-30})?.id!==o.p.id))throw Error('Soldier hit positions')
   if(!frontAt(frontHits.at(-1))||dispatchBox.hidden)throw Error('missing overlay')
  })
  await page.evaluate(()=>{
@@ -201,6 +214,18 @@ async function main(){
    if(draw(2.4)!==draw(3.4))throw Error('moving in sleep mode')
   }
   sleepMode=old;scale=prevScale
+  const route={a:0,origin:0,mode:'公路',vehicle:'汽车',road:[0,1,2,3,4]}
+  const drive=t=>{ctx.clearRect(-100,-110,200,200);vehicle(ctx,route,t,0);return c.toDataURL()}
+  const oldCars=v.towns[0].cars
+  v.towns[0].cars=0
+  ctx.clearRect(-100,-110,200,200)
+  const blank=c.toDataURL()
+  if(drive(0)!==blank)throw Error('Car without inventory')
+  v.towns[0].cars=1
+  if(drive(0)===blank||drive(0)===drive(1))throw Error('Car missing or stationary')
+  route.mode='小径'
+  if(drive(0)!==blank)throw Error('Car on a trail')
+  v.towns[0].cars=oldCars
  })
  await page.screenshot({path:'.check-battle.png'})
  const hit=await page.evaluate(()=>frontHits.at(-1))
@@ -208,6 +233,8 @@ async function main(){
  await page.waitForFunction(()=>!!modal)
  await page.evaluate(()=>{
   v.routes.pop();voyages=[]
+  peopleBins=window.oldBins73;window.oldArmy73.forEach((n,i)=>v.towns[i].army=n)
+  homeView();render(anim)
  })
  await page.evaluate(()=>{dismiss();read('atlas',0)})
  await page.click('[data-tab="1"]')
@@ -222,7 +249,7 @@ async function main(){
  await page.locator('#focus7 .strip [data-edge]').first().click()
  await page.click('#home7 + .pick72')
  await page.locator('.choice72 [role=option]').nth(1).click()
- if(!await page.evaluate(()=>$('home7').value!==$('other7').value))throw Error('Duplicate comparison')
+ if(!await page.evaluate(()=>$('home7').selectedIndex===1&&!$('other7')&&$('scope71').options.length===2))throw Error('Local knowledge selector')
  await page.locator('#focus7 [data-edge="-1"]').click()
  if(!await page.evaluate(()=>$('map71').querySelector('svg').clientWidth>500&&$('map71').querySelectorAll('path').length>0))throw Error('diagram edges')
  await page.screenshot({path:'.check-graph.png'})

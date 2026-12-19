@@ -17,7 +17,7 @@ const Choice72=(()=>{
   d.className='choice72'
   d.setAttribute('aria-label',s.getAttribute('aria-label')||'请选择')
   d.innerHTML='<header><strong></strong><button aria-label="关闭">×</button></header><input type="search" placeholder="输入名称筛选" aria-label="筛选选项"><div class="choices72" role="listbox"></div>'
-  d.querySelector('strong').textContent=s.getAttribute('aria-label')||({home7:'当地聚落',other7:'对照聚落',filter7:'筛选条目',scope71:'统计范围',rain71:'雨声偏好'})[s.id]||'请选择'
+  d.querySelector('strong').textContent=s.getAttribute('aria-label')||({home7:'当地聚落',filter7:'筛选条目',scope71:'统计范围',rain71:'雨声偏好'})[s.id]||'请选择'
   const field=d.querySelector('input'),list=d.lastChild
   field.hidden=opts.length<=12
   const pushed=location.protocol!=='file:'
@@ -43,7 +43,7 @@ const Choice72=(()=>{
     x.disabled=o.disabled||!!o.parentElement.disabled
     x.textContent=o.text
     if(o.selected)selected=x
-    const u=['home7','other7','destination72'].includes(s.id)&&v?.towns[+o.value]
+    const u=['home7','destination72'].includes(s.id)&&v?.towns[+o.value]
     if(u){x.style.borderLeft='5px solid '+(u.flag||u.color);x.textContent+=' · '+u.nation+' · '+compact(u.pop)+' 人'}
     if(o.dataset.prop){const pic=thumbnail72(o.dataset.prop);x.prepend(pic)}
     x.onclick=()=>{

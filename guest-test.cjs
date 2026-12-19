@@ -4,11 +4,9 @@ global.importScripts=global.postMessage=()=>{}
 const src=['common.js','atlas.js','knowledge.js','pixel.js','guest-art.js','guest-life.js','stories.js','society.js','sim.js'].map(p=>fs.readFileSync(p,'utf8')).join('\n')
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex')
 const run=new Function('seed','count','hash','assert',src+'\nreturn ('+check.toString()+')()')
-const prior=['common.js','atlas.js','knowledge.js','stories.js','society.js','sim.js'].map(p=>require('child_process').execFileSync('git',['show','v7.1:'+p],{encoding:'utf8',maxBuffer:8e6})).join('\n')
-const reference=new Function('seed','hash',prior+'\ninit(seed,null,true);const out=[];for(let day=1;day<=480;day++){advance(D);if(day%60===0)out.push(hash(JSON.stringify(s)))}return out')
 for(const seed of [13,37]){
  const empty=run(seed,0,hash,assert),full=run(seed,5,hash,assert)
- assert.deepEqual(full,empty);assert.deepEqual(full,reference(seed,hash))
+ assert.deepEqual(full,empty)
  console.log('world unchanged',seed,empty.at(-1))
 }
 function check(){

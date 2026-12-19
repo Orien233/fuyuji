@@ -175,8 +175,27 @@ function mobilize(r){
   const t=s.towns[id],tier=gear7(t)
   return {id,name:nation(t).name,flag:nation(t).flag,tier,kit:tier<0?'地方民团':['石纹卫队','云羽卫队','铁环卫队','赤焰卫队','星辉卫队'][tier],start:t.militia,left:t.militia,loss:0,people:t.soldiers||[]}
  })
- e.battle={sides,at:r.road[floor(r.road.length/2)],phase:r.phase,started:r.started,rounds:0,steps:[[r.started,'集结']]}
+ // Prefer a dry stretch wide enough to deploy, close to the route midpoint.
+ const mid=floor(r.road.length/2)
+ let best=Infinity
+ r.front=mid
+ for(let i=0;i<r.road.length;i++){
+  const center=r.road[i]
+  let score=abs(i-mid)+(m.z[center]<3?500:0)
+  if(score>=best)continue
+  for(const x of [-3,-2,2,3])for(const y of [-3,0,3]){
+   const k=center+x+y*W
+   score+=m.z[k]<3?16:s.cover?.[k]===1?6:0
+  }
+  if(score<best){r.front=i;best=score}
+ }
+ const left=pos(r.road[max(0,r.front-4)]),right=pos(r.road[min(r.road.length-1,r.front+4)])
+ r.facing=left.x>right.x?-1:1
+ e.battle={sides,at:frontCell(r,s.t),phase:r.phase,started:r.started,rounds:0,steps:[[r.started,'集结']]}
  r.tiers=sides.map(o=>o.tier);r.impact7=0
+ const small=Math.max(...sides.map(o=>o.start))<10
+ r.march=small?2:clamp(2+floor(r.road.length/65),3,7)
+ r.limit=small?2:5
 }
 function battleNote(r,phase){
  const report=s.archive[r.war].battle
@@ -372,15 +391,34 @@ function complete(t,b,p){
  let road=path(m,cell(t),cell(b),false,9000);
  if(road)for(let i of road){s.wear[i]=max(12,s.wear[i]||0);occupy(i,2)}
 }
-function construct(t,crew){
- const all=homeList(t),used=new Set(all.map(b=>b.type)),homes=all.filter(isHome),cnt=all.filter(b=>!done(b)).length;
- if(cnt>=max(2,min(6,crew.length*.22)))return;
+function settleBeds(t,pop){
+ const homes=homeList(t).filter(b=>isHome(b)&&done(b))
+ const free=new Map(homes.map(b=>[b.id,beds(b)])),queue=[]
+ t.beds=sum(homes,beds)
+ for(const p of pop){
+  if(free.get(p.home)>0)free.set(p.home,free.get(p.home)-1)
+  else {p.home=-1;queue.push(p)}
+ }
+ // Keep existing tenancies. Children and people waiting longest get vacant beds first.
+ queue.sort((a,b)=>Number(age(b)<28)-Number(age(a)<28)||(b.nights||0)-(a.nights||0))
+ for(const p of queue){
+  const h=homes.find(b=>free.get(b.id)>0)
+  if(!h)break
+  p.home=h.id;free.set(h.id,free.get(h.id)-1)
+  if(p.nights>=3)rec(p,'搬进'+plans[h.type].name+'，结束了'+p.nights+'夜露宿')
+ }
+ t.unhoused=max(0,pop.length-t.beds)
+}
+function construct(t,crew,urgent=false){
+ const all=homeList(t).filter(b=>b.state!=="废墟"),used=new Set(all.map(b=>b.type)),homes=all.filter(isHome),cnt=all.filter(b=>!done(b)).length;
+ if(urgent?homes.some(b=>!done(b)):cnt>=max(2,min(6,crew.length*.22)))return;
  let choices=[],l=t.lv,stock=food(t),cap=sum(homes,beds),fav=t.type=='河港'?5:t.type=='山城'?2:t.type=='林谷'?1:0;
  let want=0;for(let i=0;i<8;i++)if(l[1]>=plans[i].l&&can(t,costs(plans[i])))want=i;
  let old=homes.filter(b=>done(b)&&b.type<want).sort((a,b)=>a.type-b.type)[0];
- if(old&&(cap<2*t.pop+5||old.type<3||rand()<.2))choices.push([plans[want],cap<t.pop?174:64+(want-old.type)*7,old,'已有更好的营造技艺，扩建旧居']);
- if(cap<t.pop+1||!homes.length)choices.push([plans[want],127,null,'本地住处不足']);
- for(let b of plans.slice(8)){
+ if(old&&cap>=t.pop&&cap-beds(old)>=t.pop&&(cap<2*t.pop+5||old.type<3||rand()<.2))choices.push([plans[want],cap<t.pop?174:64+(want-old.type)*7,old,'已有更好的营造技艺，扩建旧居']);
+ if(cap<t.pop+1||!homes.length)choices.push([plans[want],stock<t.pop*.5?105:220,null,'本地住处不足，优先安置无家者']);
+ if(urgent&&(!can(t,costs(plans[want]))||cap>=t.pop))return;
+ if(!urgent)for(let b of plans.slice(8)){
   if(l[b.d]<b.l||!ready7(t,goods7.get(b.name))||b.tag=='岸'&&!t.water||b.tag=='采'&&b.d!=1&&b.name!='采石场'&&!t.mines[b.output[0][0]])continue;
   let k=b.output[0][0],f=foodSet.includes(k),short=t.need.includes(k);
   if(used.has(b.id)&&!(f&&stock<t.pop*2&&all.filter(j=>j.type==b.id).length<4))continue;
@@ -705,7 +743,7 @@ function travel(){
   t.strife=max(0,t.strife-1);t.nextMove=tday()+round(235-desire*114-F51(t,1)*3);s.stats.move+=crew2.length+moving;index()
  }
  for(let r of s.routes){
-  let a=s.towns[r.a],b=s.towns[r.b];if(!regions[r.a].length||!regions[r.b].length||!a.pop||!b.pop){if(r.war!=null){a.militia=b.militia=0;a.soldiers=[];b.soldiers=[];r.war=a.war=b.war=null;r.tension=0}continue}if(diplomacy(a,b,r)||is51(a,1)||is51(b,1))continue;
+  let a=s.towns[r.a],b=s.towns[r.b];if(!regions[r.a].length||!regions[r.b].length||!a.pop||!b.pop){if(r.war!=null){r.ended=tday();r.lastWar=r.war;r.phase="撤离";if(s.archive[r.war]?.battle)battleNote(r,"撤离");a.militia=b.militia=0;a.soldiers=[];b.soldiers=[];r.war=a.war=b.war=null;r.tension=0}continue}if(diplomacy(a,b,r)||is51(a,1)||is51(b,1))continue;
   if(!r.pact&&r.sent>=60&&r.back>=60&&min(a.lv[11],b.lv[11])>=5&&s.t>=(r.suspend||0)){
    r.pact=s.t;(a.contacts??=[]).push(b.id);(b.contacts??=[]).push(a.id);
    log(a.name+' 与 '+b.name+' 签订互助盟约，灾后优先供粮',a,'结盟',true)
@@ -1059,27 +1097,54 @@ function diplomacy(a,b,r){
  let sanctions=(n.opinion[o.id]||0)<-.65||(o.opinion[n.id]||0)<-.65;
  r.tension=clamp((r.tension||0)-(treaty(a,b)?.defend?.044:treaty(a,b)?.trade?.025:0)-(joined(n,o)?.012:0)+(crowded?.046+.017*max(drive51(a),drive51(b)):0)+(opposed?.018:0)+(a.unrest+b.unrest)*.054+rand()*.045+(sanctions?.034:0)-.049+((a.hawk??.4)+(b.hawk??.4)-.8)*.048+(sanctions?((a.greed||0)+(b.greed||0))*.012:0)-(inherited(a,2)&&inherited(b,2)?.004:0)-(r.pact?.022:0)-(n.press+o.press)*.007);
  if(r.truce>s.t||a.war!=null||b.war!=null||r.tension<.82||min(a.pop,b.pop)<9)return sanctions;
+ const eligible=t=>regions[t.id].filter(p=>age(p)>=28&&age(p)<180&&p.hp>=45&&p.energy>=20)
+ if(!eligible(a).length||!eligible(b).length)return sanctions
  if(units(a)*drive51(a)<units(b)*drive51(b)){let c=a;a=b;b=c}
  r.deaths=0;r.war=record(a,opposed?'宗教战争':'领土冲突',nation(a).name+' 与 '+nation(b).name+' 交战',crowded?'两地的边疆发生重叠':opposed?'信仰与地方治理冲突':'长期供给与外交争议');
  bulletin(a,'国际',a.name+' 动员',s.archive[r.war].cause);
  r.pact=0;r.union=0;r.started=day;r.direction=a.id;r.rounds=0;r.phase='集结';s.warCount++;
  for(let t of [a,b]){
- t.war=r.war;t.militia=min(t.extra+1,1+floor(units(t)*(.045+R(t,36)*.003)));
- t.soldiers=regions[t.id].filter(p=>age(p)>28).slice(0,min(4,t.militia)).map(p=>p.id);
+ const ready=eligible(t).sort((u,v)=>v.hp+v.energy-u.hp-u.energy)
+ t.war=r.war
+ const levy=min(ready.length,8,max(1,round(ready.length*.3)))
+ t.soldiers=ready.slice(0,levy).map(p=>p.id)
+ t.militia=levy+floor(t.extra*min(.15,.045+R(t,36)*.003))
  for(let i of t.soldiers)rec(s.people[i],'离开岗位，随队集结')
  }
  mobilize(r);return true
  }
  if(!s.archive[r.war]?.battle)mobilize(r);
- let duration=day-r.started;r.phase=duration<18?'行进':'交战';
- if(duration<18){battleNote(r,r.phase);return true}
+ const report=s.archive[r.war].battle
+ r.march??=2;r.limit??=max(...report.sides.map(q=>q.start))<10?2:5
+ for(const t of [a,b]){
+  const live=(t.soldiers||[]).filter(i=>!s.people[i].dead&&s.people[i].town===t.id)
+  t.militia=min(t.extra+live.length,max(0,t.militia-((t.soldiers?.length||0)-live.length)))
+  t.soldiers=live.slice(0,t.militia)
+ }
+ const duration=day-r.started
+ r.phase=duration<r.march?'行进':'交战'
+ if(duration<=r.march&&min(a.militia,b.militia)>0){battleNote(r,r.phase);return true}
+ if(!min(a.militia,b.militia)){
+  r.ended=day;r.lastWar=r.war;r.phase='撤离';battleNote(r,'撤离')
+  for(const t of [a,b]){t.war=null;t.militia=0;t.soldiers=[]}
+  r.war=null;r.tension=0;r.truce=s.t+240*D;return true
+ }
  let beforeLoss=s.fallen;let strength=t=>Math.sqrt(t.militia)*(1+max(0,gear7(t)+1)*.11+R(t,37)*.035)*(.68+rand()*.62);
  let w=strength(a)>strength(b)?a:b,l=w===a?b:a;
  for(let t of [a,b]){
- let beforeSide=s.fallen;let loss=min(t.extra,t.militia,max(1,round(t.militia*(t==l?.24:.06))));
- t.extra-=loss;t.militia-=loss;t.census=t.pop+t.extra;
- if(!loss&&regions[t.id].length>7&&rand()<.55){let p=s.people[t.soldiers.find(i=>!s.people[i].dead)];
- if(p){p.hp=0;p.life=0;t.militia=max(0,t.militia-1);s.fallen++}}
+ const beforeSide=s.fallen,reserves=max(0,t.militia-t.soldiers.length)
+ const loss=min(t.extra,reserves,round(t.militia*(t===l?.24:.06)))
+ t.extra-=loss;t.militia-=loss;t.census=t.pop+t.extra
+ const target=t.soldiers.length&&s.people[t.soldiers[r.rounds%t.soldiers.length]]
+ if(target&&min(a.militia,b.militia)>0){
+  target.hp=max(0,target.hp-round((t===l?24:7)+rand()*(t===l?54:23)))
+  target.energy=max(0,target.energy-18)
+  rec(target,'第'+(r.rounds+1)+'轮交锋，'+(target.hp?'负伤，余下健康 '+round(target.hp):'阵亡'))
+  if(!target.hp){
+   target.dead=s.t;target.job=null;s.stats.death++;s.fallen++;t.militia--
+   t.soldiers=t.soldiers.filter(i=>i!==target.id);log(target.name+' 阵亡',target,'离世')
+  }
+ }
  s.ledger.death+=loss;s.fallen+=loss;t.unrest=clamp(t.unrest+.084);t.clashes++;s.archive[r.war].battle.sides.find(q=>q.id===t.id).loss+=s.fallen-beforeSide;
  }
  if(l.extra>10){let k=floor(l.extra*.012);passage(l,w,"战时迁移",k);l.extra-=k;w.extra+=k;s.stats.move+=k;if(w.craft[0]<l.craft[0]-1&&allowed7(w,26,w.craft[0]))w.craft[0]++}
@@ -1088,7 +1153,8 @@ function diplomacy(a,b,r){
  const peak=max(...r.tiers||[-1])
  r.impact7=peak<3?0:peak===3?1:[a,b].some(t=>condition7(t,goods7.get('架空 · 逐浪远征艇')))?3:2
  if(s.archive[r.war]?.battle)s.archive[r.war].battle.impact7=r.impact7
- battleNote(r,r.phase);if(r.rounds<4&&min(a.militia,b.militia)>0&&rand()>.19)return true;
+ battleNote(r,r.phase)
+ if(!r.mediation&&r.rounds<r.limit&&min(a.militia,b.militia)>0&&[a,b].every(t=>t.militia*2>report.sides.find(q=>q.id===t.id).start)&&rand()>.19)return true;
  aftermath(w,l,r)
  let prev=nation(l),newGov=nation(w),takeover=!r.mediation&&prev!=newGov&&units(w)>units(l)*.73&&(crowded||l.unrest>.54)&&rand()<(.55+.24*drive51(w))*(prev.members===1?.54:1)*(1-.55*(newGov.burden||0));
  let outcome=r.mediation?'调停':'停战';
@@ -1334,10 +1400,17 @@ function supplyPoint(p,t,k){
  }
  return win
 }
+function duty(t,p){
+ const r=s.routes.find(r=>r.war!=null&&r.war===t.war)
+ if(!r)return {title:'整队待命',why:'等待编队'}
+ const side=r.a===t.id?0:1,enemy=s.towns[side?r.a:r.b],tier=r.tiers?.[side]??-1
+ const title=r.phase==='集结'?'领取行装':r.phase==='行进'?'向前线行军':p.hp<40?'后撤包扎':tier===1?'张弓掩护':tier>=3?'远程支援':t.soldiers.indexOf(p.id)<3?'前排接战':'侧翼警戒'
+ return {title,why:r.phase+' · '+(r.phase==='交战'?'第'+(r.rounds+1)+'轮 · ':'')+t.name+' '+t.militia+' 人，对阵 '+enemy.name+' '+enemy.militia+' 人',tier,side,r}
+}
 function assign(p,t){
  let group=t?regions[t.id]:active,young=age(p)<28,work=s.buildings[p.work],choices=[],project=t?.projects.find(r=>r.leader==p.id),[cur,kind,talk,care,bold]=p.tr;
  let add=(k,title,v,why,q=p,ref=-1)=>choices.push({k,title,v:round(v+rand()*9),why,x:q.x,y:q.y,ref});
- p.profession=service(t,p);if(t&&p.profession=="士兵")add("army","随军行动",175,"应征入伍",t);else if(p.profession=="巡警")add("patrol","沿街巡逻",76,"维护街区秩序",freeSpot(t,14));else if(t?.activityEnd>tday()&&p.id%3==0)add("rally","参加"+t.activity,74,"当地的公共活动",t);else if(t?.urban&&p.hunger<52)add("shop","领取配给",86,"城市食品供应",t);let low=!t||t.foodLevel<1.15||p.hunger<52;
+ p.profession=service(t,p);if(t&&p.profession=="士兵"){const d=duty(t,p);add("army",d.title,210,d.why,t)}else if(p.profession=="巡警")add("patrol","沿街巡逻",76,"维护街区秩序",freeSpot(t,14));else if(t?.activityEnd>tday()&&p.id%3==0)add("rally","参加"+t.activity,74,"当地的公共活动",t);else if(t?.urban&&p.hunger<52)add("shop","领取配给",86,"城市食品供应",t);let low=!t||t.foodLevel<1.15||p.hunger<52;
  if(p.energy<24||p.hp<38)add('rest','歇息养病',91,'身体需要恢复',s.buildings[p.home]||p);
  if(!t?.urban&&!t?.digital&&(low||!p.food&&rand()<.14)){
   let u=p.belief.find(q=>q.kind=='物产'&&q.target!=null&&!q.checked&&q.trust>.54&&s.t-q.when<5*D&&m.zone[q.target]==m.zone[cell(p)]&&dist(p,pos(q.target))<36);
@@ -1355,7 +1428,17 @@ function assign(p,t){
   }
   if(!t.urban&&!t.digital&&t.raw&&rand()<.39){let a=supplyPoint(p,t,t.raw);if(a)add(a.k,'采集'+a.k,56+kind*21,'公仓缺少'+a.k,a,a.i)}
   let b=t.site>=0?s.buildings[t.site]:null;
-  if(b&&!done(b)&&(!work?.on||(p.id+tday())%4===0||p.role===1))add('build','修建'+plans[b.to??b.type].name,46+kind*26,b.reason,b,b.id);
+  const need=t.unhoused>0&&p.energy>=24&&p.hp>=38&&p.hunger>=35
+  const shelter=need&&b&&isHome(b)
+  const help=(p.id+tday())%4===0
+  if(need&&!shelter&&bal(t,'木材')<2&&(help||p.home<0)){
+   const wood=supplyPoint(p,t,'木材')
+   if(wood?.k==='木材')add('木材','为搭棚伐木',low?74:104,'聚落缺少住处，先备足梁木',wood,wood.i)
+  }
+  if(b&&!done(b)&&(shelter||!work?.on||help||p.role===1)){
+   const priority=shelter&&(p.home<0||help)&&(!low||help)
+   add('build','修建'+plans[b.to??b.type].name,priority?104+min(15,p.nights||0):46+kind*26,b.reason,b,b.id)
+  }
   if(project&&!project.pause)add('study','钻研'+techName(project.d,project.l),53+cur*27,project.why,work||t);
   if(work&&done(work)&&p.profession!='退休居民'){
    if(!work.on){
@@ -1465,10 +1548,8 @@ function runTown(t){
    if(b.dur<50&&crew.length&&withdraw(t,'木材')){b.dur+=36+R(t,10);b.notes.push([s.t,era(t)<4?'更换梁木':'检修结构']);gain(t,'废料')}
    if(b.dur<=0){b.state='废墟';s.ruins++;b.on=false}
   }
-  let homes=all.filter(b=>done(b)&&isHome(b)),work=all.filter(b=>done(b)&&!isHome(b)),used={};
+  let homes=all.filter(b=>done(b)&&isHome(b)),work=all.filter(b=>done(b)&&!isHome(b));
   for(let p of pop){
-   let h=s.buildings[p.home];if(!h||h.town!=t.id||!done(h)||(used[h.id]||0)>=beds(h)){h=homes.find(b=>(used[b.id]||0)<beds(b));p.home=h?.id??-1}
-   if(h)used[h.id]=(used[h.id]||0)+1;
    if(age(p)>=28&&work.length&&(!done(s.buildings[p.work]||{})||rand()<.14)){
     let b=work.find(b=>plans[b.type].d==p.role&&b.on)||pick(work);p.work=b.id;if(rand()<.52)p.role=plans[b.type].d
    }
@@ -1477,7 +1558,7 @@ function runTown(t){
    }
    if(t.services.医)p.hp=min(100,p.hp+2+t.arts[6]*.2)
   }
-  if(crew.length&&all.length<max(14,4*t.pop)&&tday()%6==0)construct(t,crew);
+  if(crew.length&&t.beds>=pop.length&&all.length<max(14,4*t.pop)&&tday()%6==0)construct(t,crew);
   if(tday()%60==0){
     for(let b of all)if(done(b)&&b.dur<48&&s.t-b.born>300*D&&t.lv[1]>=5&&b.type>7&&!b.on){
      b.state='废墟';b.notes.push([s.t,'建筑拆除']);gain(t,'废料',2);break}
@@ -1492,10 +1573,17 @@ function runTown(t){
   t.digital=!!t.grid&&t.lv[10]>=13&&work.some(b=>b.on&&plans[b.type].d==10&&plans[b.type].l>=10)&&homes.some(b=>b.type>=5);
   if(t.digital&&!s.firstModern){s.firstModern=tday();record(t,'都市',t.name+' 的第一座信息都市','商业用电、电子通信和多层住宅在此地同时运转')}
  }
+ settleBeds(t,pop)
+ if(t.unhoused&&crew.length&&food(t)>=pop.length*.5)construct(t,crew,true)
  if(crew.length){localStudy7(t);research(t,crew);academy(t,crew);monument(t,crew)}
+ if(!t.lampDay&&t.grid&&t.lv[4]>=4&&condition7(t,goods7.get('电灯'))){
+  t.lampDay=tday()
+  record(t,'营造',t.name+' 安装首批路灯','将检验合格的电灯接入街道电网，夜里按余电供灯')
+ }
  household(t);
  fashion(t,pop);t.foodLevel=food(t)/max(1,pop.length);
- t.site=all.find(b=>!done(b)&&b.state!='废墟')?.id??-1;
+ const pending=all.filter(b=>!done(b)&&b.state!='废墟')
+ t.site=(t.unhoused&&pending.find(isHome)||pending[0])?.id??-1;
  society(t,pop);lab51(t,crew);crossing51(t,pop);marches51(t);t.raw=bal(t,'木材')<12?'木材':bal(t,'石料')<15?'石料':''
 }
 function dawn(){
@@ -1506,7 +1594,7 @@ function dawn(){
  }
  resolve();
  for(let p of active){
-  let t=townOf(p);p.energy=min(100,p.energy+10);p.hunger=max(0,p.hunger-(t?.temp<2?26:21));
+  let t=townOf(p);p.energy=min(100,p.energy+(p.nights>=3?6:10));p.hunger=max(0,p.hunger-(t?.temp<2?26:21));
   if(p.hunger<61){if(p.food>0){p.food--;p.hunger+=39}else if(t&&meal(t))p.hunger+=39}
   p.hp=clamp(p.hp+(p.hunger>35?1:p.hunger<10?-6:-.5)-(t?.poll>72?.75:0),0,100);
   if(p.hp<=0||age(p)>=p.life){
@@ -1514,7 +1602,10 @@ function dawn(){
   }
  }
  index();for(let t of s.towns)runTown(t);
- if(tday()%9==0){travel();index()}
+ // Trade and new disputes stay on the nine-day cycle. Active fronts advance every dawn.
+ if(tday()%9===0)travel()
+ else for(const r of s.routes)if(r.war!=null)diplomacy(s.towns[r.a],s.towns[r.b],r)
+ index()
  if(tday()%60===0)for(let p of s.people)if(!p.archived&&p.dead&&s.t-p.dead>240*D&&p.rel&&!p.archived){
   p.archived=true;p.dialog=[];p.theories={};p.tutors=[];p.exp=[];p.rel=Object.fromEntries(Object.entries(p.rel).filter(([k,r])=>!s.people[k].dead||p.parents.includes(+k)||s.people[k].parents.includes(p.id)));
  }
@@ -1528,6 +1619,14 @@ function dawn(){
 function dusk(){
  for(let p of active)finish(p);
  for(let t of s.towns){
+  settleBeds(t,regions[t.id])
+  for(const p of regions[t.id]){
+   if(p.home>=0)p.nights=0
+   else if(!t.soldiers?.includes(p.id)){
+    p.nights=(p.nights||0)+1
+    if(p.nights===3)rec(p,'连续三夜无处安身，开始寻找临时落脚处')
+   }
+  }
   let period=era(t),gather=['分食','乡宴','市集聚餐','街坊长桌宴','工友聚餐','社区晚餐','邻里夜市','轨道连线晚宴'][period]
   if(!t.pop||t.foodLevel<1||t.war!=null||rand()>.13)continue;
   let h=homeList(t).find(b=>done(b)&&isHome(b));if(!h||period===0&&!withdraw(t,'木材'))continue
@@ -1568,7 +1667,7 @@ let reported=-1,knownCount=-1,routeN=0,lastPhase=-1,viewMode=0,watch=null,replic
   let buildings=page=='building'?[s.buildings[id]]:page=='town'?s.buildings.filter(b=>b.town==id).map(({id,state,type,town})=>({id,state,type,town})):['knowledge','supply'].includes(page)?s.buildings.map(({id,state,type,town})=>({id,state,type,town})):[];
   return {tally7:s.tally7,councils:s.councils||[],origins:s.terrainVersion>=52,epochs:page=='futures'?s.archive.filter(e=>e.tag=='世界格局'):[],verdict:s.verdict,potential:budget51(),people,towns,buildings,states:s.states,heat:s.heat,fallen:s.fallen,ledger:s.ledger,count:total5(),stats:s.stats,names:s.people.map(p=>p.name),gen:s.people.reduce((x,p)=>max(x,p.gen),1),log:s.log,issues:s.issues,cargo:page=='town'?s.cargo:[],archive:page=='history'?s.archive.slice(-60):['futures','plab','local51','recent','issues','town','building','knowledge','residents','cities','family','wonder','domain','supply'].includes(page)?[]:s.archive,goods:s.goods,tech:s.tech,wonders:s.wonders,religions:s.religions,routes:['cities','country'].includes(page)?s.routes.map(({road,...r})=>r):[]}
  }
- function cityView(t){return {exhibit:displays7(t),fleet:condition7(t,goods7.get('动力飞机')),id:t.id,repair:t.repair,water:t.water,fate:t.fate,beacon:t.beacon,ambition:drive51(t),x:t.x,y:t.y,pop:t.census,representatives:t.pop,name:t.name,country:t.country,flag:nation(t).flag,sentiment:nation(t).approval,nation:nation(t).name,radius:radius(t),edu:t.edu,urban:t.urban,none:t.none,hiddenFaith:t.hiddenFaith,lang:t.language,profession:t.profession,district:t.district,army:t.militia,animals:t.species,activity:t.activity,activityEnd:t.activityEnd,mines:t.mines,known:t.lv[2],dial:t.dial,type:t.type,lv:t.lv,lit:t.lit,grid:t.grid,poll:t.poll,pipes:t.pipes,culture:t.culture,color:t.color,rule:t.rule,sovereign:t.sovereign,faith:t.faith,religion:t.religion,belief:t.hiddenFaith?'':sect(t)?.name,arts:t.arts,digital:t.digital,contact:t.contact,art:t.art,sky:t.sky,war:t.war,temp:t.temp,custom:t.custom,biome:t.biome}}
+ function cityView(t){return {logs:era(t)<2&&t.pop?min(6,floor(bal(t,'木材')/4)):0,lamps:!!t.lampDay,litLamp:condition7(t,goods7.get('电灯')),cars:bal(t,'汽车'),fleet:condition7(t,goods7.get('动力飞机')),id:t.id,repair:t.repair,water:t.water,fate:t.fate,beacon:t.beacon,ambition:drive51(t),x:t.x,y:t.y,pop:t.census,representatives:t.pop,name:t.name,country:t.country,flag:nation(t).flag,sentiment:nation(t).approval,nation:nation(t).name,radius:radius(t),edu:t.edu,urban:t.urban,none:t.none,hiddenFaith:t.hiddenFaith,lang:t.language,profession:t.profession,district:t.district,army:t.militia,animals:t.species,activity:t.activity,activityEnd:t.activityEnd,mines:t.mines,known:t.lv[2],dial:t.dial,type:t.type,lv:t.lv,lit:t.lit,grid:t.grid,poll:t.poll,pipes:t.pipes,culture:t.culture,color:t.color,rule:t.rule,sovereign:t.sovereign,faith:t.faith,religion:t.religion,belief:t.hiddenFaith?'':sect(t)?.name,arts:t.arts,digital:t.digital,contact:t.contact,art:t.art,sky:t.sky,war:t.war,temp:t.temp,custom:t.custom,biome:t.biome}}
  function structure(b){let key=[b.type,b.state,b.left,b.on,b.fire,Math.floor(b.dur/5)].join();
  if(buildingKeys[b.id]===key)return;buildingKeys[b.id]=key;
  return {id:b.id,x:b.x,y:b.y,town:b.town,type:b.type,state:b.state,left:b.left,total:b.total,fire:b.fire,on:b.on,dur:b.dur}}
@@ -1639,7 +1738,13 @@ function nightPositions(){
  if(!night(s.t))return
  const shift=(s.t%D>=39?0:1),evening=days(s.t-12)
  for(const t of s.towns){
-  const group=regions[t.id].filter(p=>!p.job&&!t.soldiers?.includes(p.id)&&!done(s.buildings[p.home]||{}))
+  const group=[],places=buildings[t.id].filter(done)
+  for(const p of regions[t.id]){
+   if(p.job||t.soldiers?.includes(p.id)||done(s.buildings[p.home]||{}))continue
+   if(!t.urban&&era(t)<3&&!(p.nights>=3)){group.push(p);continue}
+   const b=places[(p.id+evening+shift)%places.length]||t
+   bivouacs.set(p.id,{x:b.x,y:b.y+1,pose:'wander'})
+  }
   if(!group.length)continue
   const adults=group.filter(p=>age(p)>=28&&age(p)<188&&p.hp>35)
   const guard=group.length>1&&adults.length?adults[(evening*2+shift+t.id)%adults.length]:null
@@ -1684,17 +1789,24 @@ function projectedPerson(p){
  const site=p.job?.k==='work'?s.buildings[p.job.ref]:null
  const cue=site?.on?soundCues[plans[site.type].name]:null
  const camp=bivouacs.get(p.id)
- let pose=camp?.pose||(!walk&&cue?'shift':''),sound=camp?(pose==='guard'?'守夜':s.t%D===39?'草席':null):cue?.source||({share:'分食',study:'翻页',learn:'翻页',chat:'闲谈',build:'建屋',木材:'伐木营',浆果:'果园',鲜鱼:'渔棚',石料:'采石场'})[p.job?.k]
+ let pose=camp?.pose||(!walk&&cue?'shift':''),sound=camp?(pose==='guard'?'守夜':pose==='mat'&&s.t%D===39?'草席':null):cue?.source||({share:'分食',study:'翻页',learn:'翻页',chat:'闲谈',build:'建屋',木材:'伐木营',浆果:'果园',鲜鱼:'渔棚',石料:'采石场'})[p.job?.k]
  if(p.home>=0&&walk&&s.t%D<=13)sound='木门'
  if(camp){x=camp.x;y=camp.y}
  if(pose==='shift'){y+=1;x+=(p.id%3-1)*.7}
  let interior=inside(p),army=townOf(p)?.soldiers?.includes(p.id);
  if(interior>=0){x=s.buildings[interior].x;y=s.buildings[interior].y}
  if(army){
- let r=s.routes.find(r=>r.war!=null&&(r.a==p.town||r.b==p.town));if(r){
- let f=clamp((s.t/D-r.started)/18)*.49,o=pos(r.road[floor((p.town==r.a?f:1-f)*(r.road.length-1))]);
- x=o.x+p.id%3;y=o.y+p.id%2;walk=f<.49;interior=-1
- }}
- return {id:p.id,x,y,inside:interior,army,profession:p.profession,style:p.style,look:p.look,item:p.dress.item,trim:p.dress.trim,dyed:p.dress.dyed,worn:p.dress.bag[p.dress.item]<19,rich:p.money>8,faith:p.religion,name:p.name,age:age(p),role:p.role,town:p.town,face:p.face,pose,sound,action:camp?(pose==='guard'?'巡夜':'草席安睡'):p.job?.title,result:!camp&&s.t-p.resultAt<7?p.result:"",k:p.job?.k,issue:p.issue,strike:p.strike,say:s.t-p.said<4?p.say:'',walk}
+  const town=townOf(p),{r,tier,side,title}=duty(town,p)
+  if(r?.road?.length){
+   const o=pos(frontCell(r,s.t,side))
+   const i=town.soldiers.indexOf(p.id),dir=(side?-1:1)*(r.facing||1),row=floor(i/3)
+   const rank=i%3-(min(3,town.soldiers.length-row*3)-1)/2
+   x=o.x-dir*((tier===1||tier>=3?21:13)+row*22+(p.hp<40?8:0))/8
+   y=o.y+(rank*27+row*4)/8
+   return {id:p.id,x,y,inside:-1,army:true,profession:'士兵',style:p.style,look:p.look,item:p.dress.item,trim:p.dress.trim,age:age(p),role:p.role,town:p.town,face:dir,rankY:8*(y-o.y),pose:'army',action:title,k:'army',walk:r.phase==='行进',tier,engaged:r.phase==='交战'&&p.hp>=40}
+  }
+ }
+ if(pose==='wander')walk=true
+ return {id:p.id,x,y,inside:interior,army,profession:p.profession,style:p.style,look:p.look,item:p.dress.item,trim:p.dress.trim,dyed:p.dress.dyed,worn:p.dress.bag[p.dress.item]<19,rich:p.money>8,faith:p.religion,name:p.name,age:age(p),role:p.role,town:p.town,face:p.face,pose,sound,action:camp?(pose==='wander'?'流浪寻宿':pose==='guard'?'巡夜':'草席安睡'):p.job?.title,result:!camp&&s.t-p.resultAt<7?p.result:"",k:p.job?.k,issue:p.issue,strike:p.strike,say:s.t-p.said<4?p.say:'',walk}
 }
 

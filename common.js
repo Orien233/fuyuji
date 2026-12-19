@@ -4,6 +4,13 @@ const names='阿岚 小满 洛川 青禾 弥夏 岩松 星野 南枝 朔风 云�
 coats=['#ed6950','#ffc448','#3b9af6','#63c15c','#ee8eb1','#cf8147','#aa81ec','#ff9843','#4dbfba','#f5d96d','#6885de','#ee6f90'],hair=['#493029','#a15326','#353042','#472e25','#813e27','#3f3232','#5a3c52','#93492a','#432f24','#513831','#2b2a39','#654028'];
 let W=1536,H=1008,N=W*H,dirs=[1,-1,W,-W];
 function dimensions(legacy){W=legacy?1536:3072;H=legacy?1008:2016;N=W*H;dirs=[1,-1,W,-W]}
+// Workers, report buttons and map labels use the same position along the route.
+function frontCell(r,time,side=-1){
+ const end=r.road.length-1,at=r.front??floor(r.road.length/2)
+ if(side<0||r.phase==='交战')return r.road[at]
+ const f=clamp((time/D-r.started-.25)/(r.march||2))
+ return r.road[round(side?end+(at-end)*f:at*f)]
+}
 const D=48,seasonNames=['春','夏','秋','冬'],seas=t=>floor(t/(3*D))%4,days=t=>floor(t/D),hh=t=>t%D/2,night=t=>hh(t)<5.5||hh(t)>=19.5,
 pad=n=>String(n).padStart(2,'0'),clock=t=>pad(floor(hh(t)))+':'+(t%2?'30':'00'),date=t=>'第 '+(1+floor(t/(12*D)))+' 年 · '+seasonNames[seas(t)]+' '+(1+days(t)%3)+' 日',
 stampTime=t=>'第'+(days(t)+1)+'天 '+clock(t),pos=i=>({x:i%W,y:floor(i/W)}),cell=p=>round(p.x)+round(p.y)*W,

@@ -280,13 +280,17 @@ function avenueTiles(c,inView){
   else if(asphalt&&i%3==0)rect(c,x,y,2,1,'#efdc93')
  }
 }
+const lampPost=(i,u)=>u?.lamps&&u.lv[4]>=4&&i%11===0&&geo.z[i]>=3
 function services(c,inView){
  for(let [i,id] of onScreenRoads){
   let x=i%W*8,y=floor(i/W)*8;if(!inView(x,y))continue;
-  let town=v.towns[id],lamp=town.lit>randCell(i,seed)&&town.grid;
-  if(i%11==0&&town.grid){
-   rect(c,x-4,y-8,1,9,'#394052');rect(c,x-4,y-9,4,1,'#394052');
-   rect(c,x-2,y-8,2,2,lamp&&isNight()?'#fff595':'#9ca1a6');
+  const town=v.towns[id]
+  if(lampPost(i,town)){
+   const on=town.litLamp&&isNight()&&town.lit>randCell(i,seed)
+   rect(c,x-6,y-14,2,15,'#333645');rect(c,x-7,y-2,4,3,'#484757')
+   rect(c,x-5,y-14,6,1,'#333645');rect(c,x-2,y-13,4,4,'#57483c')
+   rect(c,x-1,y-12,2,3,on?'#ffd38b':'#adb2a4')
+   rect(c,x-3,y-14,6,2,'#434554')
   }
   if(layer==3)for(let d of [1,W])if(lanes.get(i+d)==id){
    if(town.grid)rect(c,x-1,y-1,d==1?9:1,d==W?9:1,'#fadc64');
@@ -295,50 +299,30 @@ function services(c,inView){
  }
 }
 function battleFront(c,r,t,inView){
- if(!r.road?.length)return
- if(sleepMode||fast()||!fx||!run)t=0
- if(r.phase!=='交战'){
-  const f=clamp((tick/D-r.started)/18)*.47
-  for(const side of [0,1])for(let j=0;j<12;j++){
-   const q=pos(r.road[floor((side?1-f:f)*(r.road.length-1))])
-   const x=q.x*8+(j%3-1)*10,y=q.y*8+floor(j/3)*10+sin(t*6+j)
-   if(!inView(x,y))continue
-   const color=v.towns[side?r.b:r.a].flag
-   uniform(c,x,y,color,side?1:-1,t+j)
-   kitSprite(c,x,y,side?1:-1,r.tiers?.[side]??-1,sin(t*5+j))
-  }
-  return
- }
- const mid=floor(r.road.length/2),p=pos(r.road[mid])
+ if(!r.road?.length||r.phase!=='交战')return
+ const p=pos(frontCell(r,tick))
  if(!inView(p.x*8,p.y*8,120))return
- const q=pos(r.road[min(mid+6,r.road.length-1)])
  c.save();c.translate(p.x*8,p.y*8)
- // Keep figures upright even on northbound roads.
- if(q.x<p.x)c.scale(-1,1)
- const moving=run&&!fast()&&fx&&!sleepMode
- const time=moving?t:0
- for(let side of [-1,1]){
-  const town=v.towns[side<0?r.a:r.b],tier=r.tiers?.[side<0?0:1]??-1,color=town.flag||town.color
-  const ranks=min(4,1+floor(Math.log10(1+(town.army||0))))
-  for(let i=0;i<ranks*7;i++){
-   const row=floor(i/7),y=(i%7-3)*12+row*2,x=side*(12+row*14+sin(time*4+i)*3)
-   uniform(c,x,y,color,side,time+i)
-
-
-   kitSprite(c,x,y,side,tier,sin(time*5+i))
-   if(i===3){rect(c,x,y-27,1,22,'#53392d');for(let j=0;j<16;j++)rect(c,x+j*side,y-26+sin(j*.4+time*4)*2,2,8,color)}
-  }
-  if(!moving)continue
-  for(let j=0;j<9;j++){
-   const f=(time*.84+j*.37)%1,x=side*(32-61*f),y=(j-4)*7
-   if(tier===1)rect(c,x,y-4-25*sin(pi*f),5,1,'#ffe7a3')
-   if(tier>=3)rect(c,x,y-2,tier===4?10:4,2,tier===4?'#8ef8ff':'#ffe7a3')
-   oval(c,side*5+sin(j)*6,y-22*f,2+6*f,3+6*f,'#68534a4d')
-   if(f>.76)for(let k=0;k<6;k++)rect(c,x+cos(k)*9,y+sin(k)*10,2,2,'#ffbe5c')
-  }
- }
- impact7(c,r,time)
+ impact7(c,r,run&&!fast()&&fx&&!sleepMode?t:0)
  c.restore()
+}
+function arms(c,p,t){
+ const moving=run&&fx&&!sleepMode&&!fast()&&p.engaged&&scale>1
+ const beat=moving?sin(t*5+p.id):0
+ const dir=p.face,col=v.towns[p.town].flag
+ rect(c,-5,-12,10,2,col);rect(c,-4,-10,8,1,'#352e3d')
+ if(p.tier<0){
+  rect(c,dir*(7+beat*3)-1,-9,3,4,'#a36541')
+  rect(c,dir*(7+beat*3)-1,-9,3,2,'#ffd7a1')
+ }else kitSprite(c,dir*4,-6,-dir,p.tier,beat)
+ if(!moving)return
+ const f=(t*.8+p.id*.37)%1
+ if(p.tier===1||p.tier>=3){
+  const x=dir*(13+22*f),y=-10-(p.tier===1?sin(pi*f)*11:0)
+  rect(c,x-2,y,5,1,p.tier===4?'#8ef8ff':'#ffe7a3')
+ }else if(p.tier>=0&&beat>.86){
+  for(let k=0;k<4;k++)rect(c,dir*13+cos(k*1.6)*4,-9+sin(k*1.6)*4,1,2,'#ffdf94')
+ }
 }
 // Travelling parties run on the presentation clock even at high simulation speeds.
 let voyages=[],dispatchBox=null,frontHits=[],watchedTrip=null
@@ -448,14 +432,15 @@ function kitSprite(c,x,y,side,tier,beat){
 function markFront(r){
  const id=r.war??r.lastWar
  if(id==null||!r.road?.length||document.body.classList.contains('zen'))return
- const f=clamp((tick/D-r.started)/18)*.49
- const fractions=r.war!=null&&r.phase!=='交战'?[f,1-f]:[.5]
- for(const g of fractions){
-  const p=screen(pos(r.road[floor(g*(r.road.length-1))]))
-  let y=p.y-min(144,30+scale*35)
+ const sides=r.war!=null&&r.phase!=='交战'?[0,1]:[-1]
+ for(const side of sides){
+  const p=screen(pos(frontCell(r,tick,side)))
+  let y=p.y-60*scale-14
+  if(y<95)y=p.y+43*scale+14
   if(p.x<0||p.x>vw||y>vh||y<0)continue
-  tag(ctx,p.x,y,r.phase+' ›','#ffedc8','#803833')
-  frontHits.push({x:p.x,y,id,phase:r.phase})
+  const label=r.war==null?r.phase:r.phase+' '+v.towns[r.a].army+' / '+v.towns[r.b].army
+  const width=tag(ctx,p.x,y,label+' ›','#ffedc8','#803833')
+  frontHits.push({width,x:p.x,y,id,phase:r.phase})
  }
 }
 function battlePanel(b,data){
@@ -714,7 +699,7 @@ function drawHouse(c,b,time){
 
 function interp(p){
  let a=previous.get(p.id);
- if(!a||dist(a,p)>12)return p;
+ if(!a||p.army||a.army||dist(a,p)>12)return p;
  let f=fast()?1:clamp((performance.now()-phase)/max(32,1200/speed));return {x:a.x+(p.x-a.x)*f,y:a.y+(p.y-a.y)*f}
 }
 function tag(c,x,y,text,col='#f4fbff',bg='#0b2833e6',big=false){
@@ -728,7 +713,20 @@ function vehicle(c,r,t,j){
  if(r.vehicle==='船舶'&&geo.z[cell(a)]<3){rect(c,x-6,y,13,2,'#4e3935');rect(c,x,y-9,1,10,'#573832');for(let n=0;n<8;n++)rect(c,x+1,y-9+n,n*.8,1,'#ffeed6');rect(c,x-8,y+2,7,1,'#ddffff')}
  else if(r.vehicle==='机车'){
   for(let n=0;n<4;n++){let b=pos(road[(idx-n+road.length)%road.length]);rect(c,b.x*8-4,b.y*8-4,8,6,'#293e4e');rect(c,b.x*8-3,b.y*8-4,6,4,n?'#fff6c7':'#fa8754')}
- }else if(r.vehicle==='汽车'){rect(c,x-3,y-3,6,4,'#333541');rect(c,x-2,y-4,5,3,j?'#f2bc54':'#fff4e3')}
+ }else if(r.vehicle==='汽车'){
+  const home=v.towns[r.origin]
+  if(!home?.cars||j>=home.cars||r.mode!=='公路'||r.sea||road.length<2)return
+  const n=road.length-1,f=((t*3+r.a*43+j*31)%(2*n))/n
+  const u=tripPoint(r,f>1?2-f:f),dir=u.dir*(f>1?-1:1)
+  c.save();c.translate(round(u.x*8),round(u.y*8));c.scale(dir,1)
+  const paint=['#cf6042','#d9a745','#589995'][j]
+  oval(c,0,1,8,2,'#1c24364d')
+  rect(c,-7,-4,14,5,'#31303e');rect(c,-6,-5,12,4,paint)
+  rect(c,-4,-8,8,4,paint);rect(c,-3,-7,3,3,'#b9e8ec');rect(c,1,-7,3,3,'#7cb3bf')
+  rect(c,-6,-4,12,1,'#ffe6b988');rect(c,5,-3,2,2,isNight()?'#ffedac':'#f2cc84')
+  for(const k of [-4,4]){rect(c,k-2,-2,4,4,'#2d2832');rect(c,k-1,-1,2,2,'#a6afb0')}
+  c.restore()
+ }
 }
 function render(t){
  if(!v||!geo||sleeping)return;followParty();frontHits=[];camera();localTheme();hits=[];objects=[];paintCycle++;viewDirty=0;pendingBudget=1;onScreenRoads=spatial(townRoads);
@@ -776,7 +774,7 @@ function render(t){
   }
   foliage.sort((a,b)=>a.y-b.y);
   for(let o of foliage){
-   if(o.b){house(c,o.b,t);if(scale>=2.5&&o.b.state==='使用')emblem7(c,graph7[goods7.get(plans[o.b.type].name)],o.x+10,o.y-12,t);neon51(c,o.b,t);if(o.b.fire>tick){oval(c,o.x+10,o.y+3,4,2,'#914631');oval(c,o.x+10,o.y+1,3,3+sin(9*t),'#f55423');oval(c,o.x+10,o.y+1,2,2,'#ffdd56')}}
+   if(o.b){house(c,o.b,t);neon51(c,o.b,t);if(o.b.fire>tick){oval(c,o.x+10,o.y+3,4,2,'#914631');oval(c,o.x+10,o.y+1,3,3+sin(9*t),'#f55423');oval(c,o.x+10,o.y+1,2,2,'#ffdd56')}}
    else c.drawImage(o.img,round(o.x-o.img.width/2),o.y-o.img.height+3)
   }
   services(c,inView);
@@ -804,27 +802,32 @@ function render(t){
  if(!p.pose&&days(tick)>90&&scale<2.6&&v.samples>45&&p.id!=pid&&!p.army&&p.profession!='巡警'&&p.k!='rally'&&v.towns[p.town]?.representatives>14&&randCell(p.id,seed+floor(days(tick)/48))>.44)continue;
  if(p.inside>=0||!p.pose&&fast()&&days(tick)>90&&p.id!=pid&&!p.army)continue;
   let u=interp(p),x=round(u.x*8),y=round(u.y*8);if(p.pose==='guard'){x+=round(sin(t*.8)*9);y+=round(cos(t*1.6)*2);p={...p,face:cos(t*.8)>0?1:-1,walk:true}}
+  if(p.pose==='wander'){
+   const step=sin(t*.85+p.id);x+=round(step*10)
+   p={...p,face:cos(t*.85+p.id)>0?1:-1,walk:abs(step)<.92}
+  }
   if(!inView(x,y,42))continue;
   if(coarse){rect(c,x-4,y-4,9,9,'#ffe286');continue}
   let id=cell(p),n=spots[id]||0;spots[id]=n+1;
-  x+=round(sin(n*2.39)*Math.sqrt(n)*(p.pose==='shift'?22:11));y+=round(cos(n*2.39)*Math.sqrt(n)*(p.pose==='shift'?14:8));
+  if(!p.army){x+=round(sin(n*2.39)*Math.sqrt(n)*(p.pose==='shift'?22:11));y+=round(cos(n*2.39)*Math.sqrt(n)*(p.pose==='shift'?14:8));}
   persons.push({x,y,p})
  }
- for(let a of persons.sort((a,b)=>a.y-b.y)){
+  visitors72.draw(c,t,inView,coarse)
+  if(!coarse&&scale>.65)for(const r of v.routes)if(r.war!=null)battleFront(c,r,t,inView)
+  for(let a of persons.sort((a,b)=>Number(!!a.p.army)-Number(!!b.p.army)||a.y-b.y)){
   let p=a.p;
   oval(c,a.x+1,a.y,8,2,'#142e3566');
   if(p.id===selected?.id||p.id===hover?.id){oval(c,a.x,a.y,10,4,'#fffac1');oval(c,a.x,a.y,9,3,'#41c69e')}
   c.save();c.translate(a.x,a.y);
   let z=(p.age<28?.76:1)*(!p.pose&&days(tick)>90&&v.count>70&&p.id!=selected?.id?.8:1);c.scale(z,z);
-  actor(c,p,t)
- accessory7(c,p,t)
+  if(p.army&&p.engaged&&run&&fx&&!sleepMode&&!fast())c.translate(round(p.face*2*sin(t*5+p.id)),0)
+  actor(c,p,p.army&&(sleepMode||fast()||!run||!fx)?0:t)
+  if(p.army)arms(c,p,t)
 
   if(p.strike>tick){rect(c,-9,-24,1,16,'#8b6043');rect(c,-14,-28,11,7,'#fae5ae');rect(c,-12,-25,7,2,'#c23332')}
   if(p.issue){rect(c,7,-24,2,4,'#ff5d3a');rect(c,7,-19,2,2,'#ffe36e')}
   c.restore()
  }
- visitors72.draw(c,t,inView,coarse)
- if(!coarse&&scale>.65)for(const r of v.routes)if(r.war!=null)battleFront(c,r,t,inView)
  if(coarse)c.restore();else ctx.drawImage(c.canvas,ox+(X-1)*scale,oy+(Y-1)*scale,c.canvas.width*scale,c.canvas.height*scale);
  if(scale*8*W>vw&&(ox>0||ox+W*8*scale<vw)){let dx=ox>0?ox-W*8*scale:ox+W*8*scale;ctx.drawImage(atlas.canvas,dx,oy,W*8*scale,H*8*scale)}
  let darkness=fast()?0:1-light(tick),h=fast()?12:hh(tick),warm=max(0,1-abs(h-18)/2.3,1-abs(h-6)/2.3);
@@ -836,6 +839,12 @@ function render(t){
  if(!glow.width||glow.width!=48||rebuilding&&!glowReady){glow.width=glow.height=48;let c=glow.getContext('2d'),g=c.createRadialGradient(24,24,0,24,24,24);g.addColorStop(0,'#ffa341');g.addColorStop(1,'#ff892900');rect(c,0,0,48,48,g);glowReady=true}
  ctx.globalAlpha=a*darkness;ctx.drawImage(glow,x-r,y-r,2*r,2*r);ctx.globalAlpha=1
 }
+  if(!coarse)for(const [i,id] of onScreenRoads){
+   const u=v.towns[id]
+   if(u.litLamp&&lampPost(i,u)&&u.lit>randCell(i,seed)){
+    const a=screen(pos(i));halo(a.x,a.y-scale*9,scale*20,.38)
+   }
+  }
   for(let b of objects){let a=screen(b),u=v.towns[b.town];if(b.state=='使用'&&(b.fire>tick||u.lit>randCell(b.id,seed)||b.type<5))halo(a.x,a.y-scale*9,max(4,(b.fire>tick?40:23)*scale),b.fire>tick?.55:.31)}
   if(!quality())for(let a of persons)halo(ox+a.x*scale,oy+(a.y-7)*scale,15*scale,persons.length>24?.083:.16);
   for(const a of persons)if(a.p.pose==='guard')halo(ox+(a.x+a.p.face*8)*scale,oy+(a.y-19)*scale,36*scale,.65)
@@ -882,14 +891,15 @@ function render(t){
   let a=screen(u);if(cityLabels.some(p=>abs(p.x-a.x)<94&&abs(p.y-a.y)<26))continue;
   tag(ctx,a.x,a.y,districtName(u),'#faefbd','#0b2438ed',true);cityLabels.push(a)
  }
- const fronts=v.routes.filter(r=>r.war!=null&&r.road?.length).map(r=>screen(pos(r.road[floor(r.road.length/2)])))
+ const fronts=v.routes.filter(r=>r.war!=null&&r.road?.length).map(r=>screen(pos(frontCell(r,tick))))
  let taken=[];let maxLabels=vw<650?2:scale>=3?6:4;
  if(layer>=3||layer==1||document.body.classList.contains('zen'))maxLabels=0;
- const priority=p=>p.id===pid||p.id===hover?.id?4:p.pose==='guard'?3:p.pose==='shift'?2:1
+ const priority=p=>p.id===pid||p.id===hover?.id?4:p.army?3.5:p.pose==='guard'?3:p.pose==='shift'?2:1
  persons.sort((a,b)=>priority(b.p)-priority(a.p));let napping=0
  for(let {x,y,p} of persons){
   let a=ox+x*scale,b=oy+y*scale,ly=b-(p.pose==='mat'?12:p.age<28?20:24)*scale-12,hot=p.id==selected?.id||p.id==hover?.id;
-  let print=hot||(p.pose!=="mat"||napping<1)&&!fronts.some(u=>abs(u.x-a)<60*scale&&abs(u.y-ly)<65*scale)&&labels&&a>23&&a<vw-23&&ly>(vw<760?107:80)&&ly<vh-72&&!(a<217&&ly<155)&&scale>=1.2&&taken.length<maxLabels&&!taken.some(o=>abs(o.a-a)<152&&abs(o.ly-ly)<67);
+  if(p.army&&hot)ly=b+(36-(p.rankY||0))*scale+18
+  let print=hot||!p.army&&(p.pose!=="mat"||napping<1)&&!fronts.some(u=>abs(u.x-a)<60*scale&&abs(u.y-ly)<65*scale)&&labels&&a>23&&a<vw-23&&ly>(vw<760?107:80)&&ly<vh-72&&!(a<217&&ly<155)&&scale>=1.2&&taken.length<maxLabels&&!taken.some(o=>abs(o.a-a)<152&&abs(o.ly-ly)<67);
   hits.push({x:a,y:b,ly,p,print});if(!print)continue;taken.push({a,ly});if(p.pose==='mat')napping++;
   tag(ctx,a,ly,p.name+(scale>=1.8&&(p.result||p.action)?' · '+(p.result||(p.walk&&!p.pose?'去':'')+p.action.split(' · ')[0].slice(0,6)):''),hot?'#14363a':'#fff',hot?'#a8f6cf':p.issue?'#913c37ee':'#112936dc');
   if(!document.body.classList.contains('zen')&&p.say&&fx&&speed<=5&&(hot||!taken.some(z=>z.said))&&a>123&&a<vw-123&&ly>130){
@@ -1176,7 +1186,9 @@ let lastInspect=0;function inspect(){lastInspect=performance.now();
  let h='';
  if(tab===0){if(selected?.inside>=0)h+=item('室内',plans[v.buildings[selected.inside].type].name,'building',selected.inside);if(p.degree)h+=line('教育',p.degree);if(p.dress){let d=p.dress;h+=line(chips([d.item,'舒适 '+d.comfort]),muted('耐久 '+d.bag[d.item]+'%'))+'<details><summary>衣橱　'+d.source+'</summary>'+chips(Object.entries(d.bag).filter(([k,n])=>n).map(([k,n])=>k+' '+n+'%'))+muted('劳动效率 '+round(60+d.comfort*.4)+'%')+'</details>'}
   h+=personCulture(p,town);
-  if(!p.job&&!p.dead&&(!fast()&&night(tick)))h+=box(selected?.pose==='guard'?'在露宿地巡夜 · 午夜交班':selected?.pose==='mat'?'躺在草席上休息':'夜间休整　拂晓重新安排工作');let o=p.job||p.choices?.[0];if(o)h+=box(line('<b class="accent">'+o.title+'</b>',muted(clock(p.start)))+'<p>'+o.why+'</p>')+title(p.job?'决策评分':'最近一次决策')+p.choices.map(q=>line(q.title,muted(q.v+' 分'))+meter(q.v,'#6ac9ba')).join('');
+  if(!p.dead&&p.town>=0)h+=line('住处',p.home>=0?plans[v.buildings[p.home].type].name:p.nights>=3||town.urban||era(town)>=3?'流浪寻宿 · '+(p.nights||0)+' 夜':'暂时露宿')
+  if(selected?.army&&town?.war!=null)h+=item(selected.action,'查看战报','story',town.war)
+  if(!selected?.army&&!p.job&&!p.dead&&(!fast()&&night(tick)))h+=box(selected?.pose==='wander'?'沿街寻找借宿处':selected?.pose==='guard'?'在露宿地巡夜 · 午夜交班':selected?.pose==='mat'?'躺在草席上休息':'夜间休整　拂晓重新安排工作');let o=p.job||p.choices?.[0];if(o)h+=box(line('<b class="accent">'+o.title+'</b>',muted(clock(p.start)))+'<p>'+o.why+'</p>')+title(p.job?'决策评分':'最近一次决策')+p.choices.map(q=>line(q.title,muted(q.v+' 分'))+meter(q.v,'#6ac9ba')).join('');
   if(p.issue)h+=item(p.strike>tick?'正在停工':(v.issues.find(u=>u.id==p.issue)?.stage||'发生纠纷'),'查看原因','issues');
   if(town)h+=item(town.name,'观察聚落 ›','town',town.id);
   if(p.home>=0)h+=item('常住地',plans[v.buildings[p.home].type].name,'building',p.home);
@@ -1270,7 +1282,7 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
  h+=line('累计阵亡',compact(data.fallen));
  for(let r of v.routes)if(r.war!=null){
    let a=v.towns[r.a],b=v.towns[r.b];
-   h+=box(line(a.name,b.name)+line(compact(a.army),compact(b.army))+meter(100*a.army/max(1,a.army+b.army))+line(r.phase+'　'+(days(tick)-r.started)+' 天',btn('定位','goto',r.road[floor(r.road.length/2)]))+item(r.phase+' · 查看战报',data.archive[r.war]?.cause||'查看记录','story',r.war))
+   h+=box(line(a.name,b.name)+line(compact(a.army),compact(b.army))+meter(100*a.army/max(1,a.army+b.army))+line(r.phase+'　'+(days(tick)-r.started)+' 天',btn('定位','goto',frontCell(r,tick)))+item(r.phase+' · 查看战报',data.archive[r.war]?.cause||'查看记录','story',r.war))
  }
  }if(page=='religions')h+=data.religions.map(f=>item(f.name,faithStyles[f.branch]+'　'+where(f.town),'faith',f.id)).join('')||muted('信仰仍在萌发');
   else if(page=='wonders')h+=data.wonders.map(w=>item(w.name,where(w.town)+'　'+w.state,'wonder',w.id)).join('')||muted('尚无奇观倡议');
@@ -1315,6 +1327,8 @@ if(page=='futures'){name='文明世界线';h=pathsPanel51(data)}
   let q=t[id];if(!q)return dismiss();let list=b.filter(o=>o.town==id&&o.state!='废墟');
   name=q.name+'　'+q.type;
   h=line(chips([q.culture,q.rule]),btn('定位','goto',cell(q)))+grid([['人口',compact(q.census)],['代表人物',q.pop],['建筑',list.length],...(q.grid||q.load?[['发电',q.grid],['用电',q.load||0],['污染',floor(q.poll)]]:[])]);
+  h+=line('代表居民住处',Math.min(q.pop,q.beds||0)+' / '+q.pop+' 人安居 · '+(q.beds||0)+' 床')
+  if(q.lampDay)h+=line('街道路灯',q.grid&&q.lit&&condition7(q,goods7.get('电灯'))?'按余电点亮':'暂未供灯')
   if(q.repair>0)h+=line('战后重建',meter(100-q.repair*1.25))
   if(q.id!==q.sovereign)h+=line('地方认同',pc(q.identity))+line('自治倾向',pc(q.autonomy))
   if(q.city){
@@ -1760,7 +1774,7 @@ function neon51(c,b,time){
 function scenes(c,visible,t){
  for(let u of v.towns){
  if(!visible(u.x*8,u.y*8,380))continue;
- exhibits7(c,u,t)
+ if(u.logs>=3)woodpile(c,u)
  if(fx&&!fast()&&!quality()&&u.animals?.[1]>3){
  for(let j=0;j<3;j++){
  let x=round(u.x*8+136+8*j+sin(t*.38)*10),y=round(u.y*8+52+cos(t*.5+j)*5);
@@ -1768,7 +1782,7 @@ function scenes(c,visible,t){
  oval(c,x,y,4,1,'#22352b66');rect(c,x-3,y-5,6,4,'#d59860');rect(c,x+2,y-7,3,3,'#754d3d');rect(c,x-2,y-2,1,3,'#684938')
  }}
  for(let b of u.district||[]){
- if(b.ward){drawWard(c,b,u,t);continue}
+ if(b.ward)continue
  let x=b.x*8,y=b.y*8,i=words('机场 体育场 中央车站 高架桥 地铁站 展览馆 金融塔 大剧院 未来社区 商业街 学院 公园 仓库 码头 航天中心').indexOf(b.type);
  let light=isNight()?'#ffc875':'#d5e8e1';
  if(i==0){
@@ -1786,23 +1800,19 @@ function scenes(c,visible,t){
  paint51(c,u,t);
  }
 }
-function drawWard(c,b,u,t){
- const x=b.x*8,y=b.y*8,ruin=b.condition<.3
- const j=words('住宅区 商业区 工坊区 学术区 行政区 棚户区 工业区').indexOf(b.type)
- const color=ruin?'#686157':['#bb6749','#f1b85a','#815e51','#4d8b88','#657a99','#947356','#616973'][j]
- rect(c,x-23,y-13,47,28,'#755e4b88')
- rect(c,x-23,y-1,47,4,'#d9ba8d')
- for(let a=0;a<6;a++){
-  let dx=x-20+(a%3)*14,dy=y+(a<3?-2:13),h=ruin?3+a%4:6+j%5*2+a%3
-  rect(c,dx,dy-h,11,h,'#574e48');rect(c,dx,dy-h,8,h,ruin?'#857365':'#deb684')
-  rect(c,dx-1,dy-h-3,13,4,color)
-  if(!ruin)rect(c,dx+3,dy-5,3,3,isNight()?'#ffdc85':'#495463')
-  if(j===1&&!ruin)for(let k=0;k<4;k++)rect(c,dx+3*k,dy-7,3,3,k%2?'#fbf1cc':color)
- }
- if(!ruin&&fx&&!fast())for(let a=0;a<(j===1?7:3);a++){
-  let dx=x-22+(t*5+13*a)%44
-  rect(c,dx,y-2,2,4,a%2?u.flag:'#5b3942');rect(c,dx,y-4,2,2,'#ffdaa0')
-  if(j===1&&a===1)rect(c,dx+2,y-1,5,3,'#975d31')
+function woodpile(c,u){
+ for(const [dx,dy] of [[3,2],[-3,2],[4,-2],[-4,-2],[1,5],[-1,-5]]){
+  const p={x:u.x+dx,y:u.y+dy},i=cell(p)
+  if(geo.z[i]<3||lanes.has(i)||objects.some(b=>abs(b.x-p.x)<3&&abs(b.y-p.y)<3))continue
+  c.save();c.translate(p.x*8,p.y*8)
+  oval(c,0,1,12,3,'#38291760')
+  for(let n=0;n<u.logs;n++){
+   const x=[-9,-4,1,-7,-2,-5][n],y=n<3?-2:n<5?-6:-10
+   for(let k=0;k<7;k++)rect(c,x+k,y-floor(k/2),5,5,k===6?'#55372b':'#885033')
+   rect(c,x+3,y-1,5,1,'#b67841');rect(c,x,y,5,5,'#543626')
+   rect(c,x+1,y+1,3,3,'#f4c383');rect(c,x+2,y+2,1,1,'#aa6536')
+  }
+  c.restore();break
  }
 }
 function countryPanel(n,data){
@@ -1834,7 +1844,7 @@ function sheet5(id){
 sheet5('dialog');sheet5('detail');
 
 function settings(){
- show('世界与存档','<div class="spread">'+muted('浮屿纪 7.2　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+item('异乡来客',v.visitors.length+' / 5 · 导入人物和手持物','guests72',0)+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
+ show('世界与存档','<div class="spread">'+muted('浮屿纪 7.3　'+W*8+' × '+H*8+'')+btn('声景','mix')+'</div>'+item('异乡来客',v.visitors.length+' / 5 · 导入人物和手持物','guests72',0)+title('性能')+'<div class="strip" id="power">'+modeNames.map((m,i)=>btn(m,'power',i,'action '+(i==perfMode?'chosen':''))).join('')+'</div><details><summary>性能数据</summary><div id="perfRead">采样中…</div>'+btn('切换悬浮统计','stats')+'</details>'+title('显示')+
  [['labels','居民姓名'],['fx','天气、飞鸟与对话气泡'],['autoSave','自动保存与离线补算']].map(([k,n],i)=>'<label class="item">'+n+'<input id="'+k+'" type="checkbox" '+([labels,fx,autoSave][i]?'checked':'')+'></label>').join('')+
  title('新世界')+'<label class="item">轻量地图　12,288 × 8,064<input type="checkbox" id="lite" '+((localRead('isle50:lite')??((navigator.deviceMemory||8)<=2))?'checked':'')+'></label>'+'<div class="row"><input type="number" min="1" id="seed" aria-label="世界种子" value="'+seed+'">'+btn('随机','dice')+btn('开启世界','new',0,'action primary')+'</div><p>保留原种子可以重演开局。开启新世界前，请保存想保留的进度。</p>'+
  title('存档')+'<div class="row">'+btn('保存副本','copy')+btn('导出','export')+btn('导入','import')+'</div><div id="saves"></div>'+title('观察方式')+'<p>拖动平移，滚轮或双指缩放。点击居民看决策与对话，点击建筑看生产与沿革。点左上角的数字查看居民、聚落和知识。点击日期快速推演，点缩略图跳转，空格暂停，H 隐藏界面。</p>','settings');
@@ -2069,14 +2079,4 @@ addEventListener('pointerdown',()=>{if(playing&&studio&&!sleeping&&studio.a.stat
 function fit(){if(!sleeping&&innerWidth>0&&innerHeight>0){resize();lastView='';if(v)camera()}}
 addEventListener('resize',fit);window.visualViewport?.addEventListener('resize',fit);
 addEventListener('orientationchange',()=>{setTimeout(fit,200)});
-function uniform(c,x,y,color,side,t){
- const step=sin(t*7)
- oval(c,x,y+4,5,2,'#392e3477')
- for(let k of [-1,1])rect(c,x+k*(2+step)-1,y+1,2,3,'#352f35')
- rect(c,x-4,y-6,8,8,'#332e39');rect(c,x-3,y-5,6,6,color)
- rect(c,x-3,y-2,6,1,'#754531');rect(c,x-1,y-2,2,1,'#ffe78c')
- rect(c,x-3,y-9,6,4,'#f6c493');rect(c,x-side*2,y-8,1,2,'#362438')
- rect(c,x-3,y-11,6,3,'#3a4550');rect(c,x-4,y-10,8,2,color)
- rect(c,x-2,y-11,3,1,'#ffedb8')
-}
-function frontAt(q){return frontHits.find(p=>abs(q.x-p.x)<36&&abs(q.y-p.y)<16)}
+function frontAt(q){return frontHits.find(p=>abs(q.x-p.x)<p.width/2&&abs(q.y-p.y)<16)}

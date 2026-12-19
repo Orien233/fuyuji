@@ -2,10 +2,10 @@ const fs=require('fs'),assert=require('node:assert/strict'),cp=require('node:chi
 global.importScripts=global.postMessage=()=>{}
 const current=['common.js','pixel.js','guest-life.js','atlas.js','knowledge.js','stories.js','society.js','sim.js'].map(k=>fs.readFileSync(k,'utf8')).join('\n')
 const old=(v,k)=>cp.execFileSync('git',['show',v+':'+k],{encoding:'utf8'})
-for(const tag of ['v5.1','v5.2','v6.0','v6.1','v6.2','v6.3','v6.4','v6.5','v6.6','v6.7','v6.8','v6.9','v7.0','v7.1']){
+for(const tag of ['v5.1','v5.2','v6.0','v6.1','v6.2','v6.3','v6.4','v6.5','v6.6','v6.7','v6.8','v6.9','v7.0','v7.1','v7.2']){
  const html=tag==='v5.1'?old(tag,'index.html'):''
  const code=html?html.split('<script id="common">')[1].split('</script>')[0]+'\n'+html.split('<script id="sim" type="text/plain">')[1].split('</script>')[0]:
- (['v6.7','v6.8','v6.9','v7.0','v7.1'].includes(tag)?['common.js','atlas.js','knowledge.js','stories.js','society.js','sim.js']:['v6.2','v6.3','v6.4','v6.5','v6.6'].includes(tag)?['common.js','stories.js','society.js','sim.js']:['common.js','sim.js']).map(k=>old(tag,k)).join('\n')
+ (tag==='v7.2'?['common.js','pixel.js','guest-life.js','atlas.js','knowledge.js','stories.js','society.js','sim.js']:['v6.7','v6.8','v6.9','v7.0','v7.1'].includes(tag)?['common.js','atlas.js','knowledge.js','stories.js','society.js','sim.js']:['v6.2','v6.3','v6.4','v6.5','v6.6'].includes(tag)?['common.js','stories.js','society.js','sim.js']:['common.js','sim.js']).map(k=>old(tag,k)).join('\n')
  const [world,map]=new Function(code+'\ninit(13,null,true);advance(48*D);return [JSON.stringify(s),m.z]')()
  new Function('assert','world','map',current+'\n'+`
   const prev=JSON.parse(world),contactValue=prev.visitors
@@ -59,9 +59,14 @@ function verify(){
  const e=s.archive[r.war]
  assert.equal(e.battle.phase,'集结')
  assert.equal(s.log.find(q=>q.txt===e.txt).id,e.id)
- s.t+=6*D;diplomacy(a,b,r)
+ s.t+=D;diplomacy(a,b,r)
  assert.equal(e.battle.phase,'行进')
- s.t+=18*D;r.mediation=true;r.rounds=3;diplomacy(a,b,r)
+  s.t+=D;diplomacy(a,b,r)
+  assert.equal(r.phase,'交战')
+  const troops=[...a.soldiers,...b.soldiers].map(i=>projectedPerson(s.people[i]))
+  assert(troops.every(p=>p.army&&p.inside===-1&&p.action!=='随军行动'))
+  assert.equal(new Set(troops.map(p=>p.x+','+p.y)).size,troops.length)
+  s.t+=D;r.mediation=true;diplomacy(a,b,r)
  assert.equal(e.battle.phase,'调停')
  assert(e.battle.sides.every(side=>side.kit&&side.left>=0))
  assert.equal(e.battle.sides.reduce((z,h)=>z+h.loss,0),r.deaths)
@@ -114,4 +119,23 @@ function verify(){
   advance(28)
  }
  assert(jobs>0);console.log('observable shifts',jobs)
+  init(37,null,true)
+  advance(24*D)
+  assert(active.filter(p=>p.home>=0).length>active.length*.75)
+  for(const b of s.buildings.filter(isHome))assert(active.filter(p=>p.home===b.id).length<=beds(b))
+  advance(216*D)
+  const clashes=s.archive.filter(e=>e.battle?.sides.every(side=>side.start<10))
+  assert(clashes.length>0)
+  for(const e of clashes)assert(e.battle.steps.at(-1)[0]-e.battle.started<=4)
+  const town=s.towns[0],walker=regions[0][0]
+  walker.home=-1;walker.job=null;town.urban=true;town.soldiers=[]
+  s.t=days(s.t)*D+42;nightPositions()
+  assert.equal(projectedPerson(walker).pose,'wander')
+  town.lampDay=1;town.grid=1;town.lv[4]=4
+  const lamp=goods7.get('电灯')
+  town.study7.lots[lamp]={qty:1,life:30,q:1}
+  assert(!cityView(town).litLamp)
+  town.study7.lots[lamp].q=2;assert(cityView(town).litLamp)
+  town.grid=0;assert(!cityView(town).litLamp)
+  console.log('shelter, lamps and short conflicts passed',clashes.length)
 }

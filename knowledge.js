@@ -116,6 +116,7 @@ function addTrack7([g,e,name,shape,...concepts]){
  tracks7.push(track)
 }
 for(const row of atlas7)addTrack7(row)
+const lighting7=tracks7.find(path=>path.includes(goods7.get('电灯')))
 const order7=[]
 function validate7(nodes){
  const mark=new Uint8Array(nodes.length),path=[],result=[]
@@ -256,15 +257,6 @@ function trade7(t,v,r){
  if(q.method!=null)b.sample=q.method
  if(id===plane)record(v,'进口',v.name+' 引入首架飞机','产地为'+t.name)
 }
-function displays7(t){
- const a=t.study7,items=a.vault.filter(i=>condition7(t,i)).map(i=>[i,a.lots[i].from])
- const list=Object.keys(t.stock).filter(k=>t.stock[k]>0&&goods7.has(k))
- if(list.length){
-  const k=list[(floor(tday()/3)+t.id)%list.length]
-  items.push([goods7.get(k),a.stockFrom[k]??t.id])
- }
- return items
-}
 function stage7(t,id){
  const n=graph7[id],a=t.study7
  if(!n||!ready7(t,id))return false
@@ -307,7 +299,13 @@ function localStudy7(t){
   if(n.mode==='make'&&condition7(t,id)&&a.lots[id].qty>=2)continue
   if(stage7(t,id)){a.milestone=(j+1)%featured7.length;break}
  }
- for(let k=0;k<1+min(4,floor(t.lv[7]/3));k++){
+ // A powered settlement with paved roads can pursue street lighting within its research budget.
+ let lighting=false
+ if(t.grid&&t.lv[4]>=4&&!condition7(t,goods7.get('电灯'))){
+  const next=lighting7.find(id=>graph7[id].shape>=0||!known7(t,id))
+  lighting=stage7(t,next)
+ }
+ for(let k=lighting?1:0;k<1+min(4,floor(t.lv[7]/3));k++){
   const g=(a.visits+k)%3===0?(a.visits*5+k+t.id)%14:a.focus[((a.visits+k)%3-1+floor(a.visits/3))%3]
   const list=tracksByGroup7[g];if(!list.length)continue
   a.track??={}

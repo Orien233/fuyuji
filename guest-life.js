@@ -100,7 +100,8 @@ const Guests72=(()=>{
   q.cursor=s.archive.length
   if(!morning){
    const bed=choose(q,buildings[t.id].filter(b=>done(b)&&isHome(b)))
-   move(q,bed||t,'sleep',bed?'借宿民居':'在草席上过夜')
+   const street=!bed&&(t.urban||era(t)>=3)
+   move(q,bed||t,street?'idle':'sleep',bed?'借宿民居':street?'沿街寻找借宿处':'在草席上过夜')
    return
   }
   if(!q.fixed&&day>=q.stay){
